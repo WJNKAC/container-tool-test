@@ -151,6 +151,42 @@ bool ruri_bindfs_find_binary(char *_Nonnull out, size_t len)
 	return false;
 }
 
+static bool bindfs_opts_valid(const char *s)
+{
+	/*
+	 * A segment is only treated as options if ALL comma-separated items
+	 * are known options. This prevents a source path containing "::"
+	 * (e.g. "/data/a::b") from being misparsed as an options segment.
+	 */
+	bool any = false;
+	char *copy = strdup(s);
+	if (copy == NULL) {
+		return false;
+	}
+	for (char *opt = strtok(copy, ","); opt != NULL; opt = strtok(NULL, ",")) {
+		any = true;
+		if (strncmp(opt, "backend=", strlen("backend=")) != 0 && strncmp(opt, "uid=", strlen("uid=")) != 0 && strncmp(opt, "gid=", strlen("gid=")) != 0 && strcmp(opt, "other") != 0) {
+			free(copy);
+			return false;
+		}
+	}
+	free(copy);
+	return any;
+}
+
+static bool bindfs_numeric(const char *s)
+{
+	if (s == NULL || *s == '\0') {
+		return false;
+	}
+	for (const char *p = s; *p != '\0'; p++) {
+		if (*p < '0' || *p > '9') {
+			return false;
+		}
+	}
+	return true;
+}
+
 int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, unsigned int mountflags)
 {
 	/*
@@ -164,7 +200,10 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	char *opts_str = NULL;
 	char *source = NULL;
 	char *first_sep = strstr(work, "::");
-	if (first_sep != NULL) {
+	if (first_sep != NULL && bindfs_opts_valid(work)) {
+		// Only treat the first segment as options when it fully parses
+		// as known options; otherwise the whole spec is the source, so
+		// paths containing "::" cannot be smuggled in.
 		*first_sep = '\0';
 		opts_str = work;
 		source = first_sep + 2;
@@ -173,6 +212,13 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	}
 	if (strlen(source) == 0) {
 		ruri_error("{red}Error: {base}Invalid BINDFS mount source: %s\n", spec);
+		free(work);
+		return -1;
+	}
+	if (source[0] != '/') {
+		// Also blocks a leading '-' from being parsed as a bindfs
+		// option by bindfs's getopt (argument injection).
+		ruri_error("{red}Error: {base}BINDFS source must be an absolute path: %s\n", source);
 		free(work);
 		return -1;
 	}
@@ -185,10 +231,29 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 		char *opt = strtok(opts_str, ",");
 		while (opt != NULL) {
 			if (strncmp(opt, "backend=", strlen("backend=")) == 0) {
-				snprintf(backend, sizeof(backend), "%s", opt + strlen("backend="));
+				// Whitelist the backend value: it is embedded into
+				// bindfs's own "--passthrough=" argument.
+				const char *val = opt + strlen("backend=");
+				bool ok = strcmp(val, "auto") == 0 || strcmp(val, "off") == 0 || strcmp(val, "v1") == 0 || strcmp(val, "v1-android") == 0 || strncmp(val, "v1:", 3) == 0 || strcmp(val, "v2") == 0 || strcmp(val, "v2-upstream") == 0;
+				if (!ok) {
+					ruri_error("{red}Error: {base}Invalid BINDFS backend: %s\n", val);
+					free(work);
+					return -1;
+				}
+				snprintf(backend, sizeof(backend), "%s", val);
 			} else if (strncmp(opt, "uid=", strlen("uid=")) == 0) {
+				if (!bindfs_numeric(opt + strlen("uid="))) {
+					ruri_error("{red}Error: {base}BINDFS uid must be numeric: %s\n", opt);
+					free(work);
+					return -1;
+				}
 				snprintf(uid, sizeof(uid), "%s", opt + strlen("uid="));
 			} else if (strncmp(opt, "gid=", strlen("gid=")) == 0) {
+				if (!bindfs_numeric(opt + strlen("gid="))) {
+					ruri_error("{red}Error: {base}BINDFS gid must be numeric: %s\n", opt);
+					free(work);
+					return -1;
+				}
 				snprintf(gid, sizeof(gid), "%s", opt + strlen("gid="));
 			} else if (strcmp(opt, "other") == 0) {
 				allow_other = true;
@@ -243,6 +308,10 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 		argv[argc++] = "-o";
 		argv[argc++] = "ro";
 	}
+	// "--" terminates bindfs option parsing, so the source cannot inject
+	// bindfs arguments even if it starts with '-' (belt-and-braces on top
+	// of the absolute-path check above).
+	argv[argc++] = "--";
 	argv[argc++] = (char *)source;
 	argv[argc++] = (char *)target;
 	argv[argc] = NULL;
@@ -255,11 +324,15 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 		return -1;
 	}
 	if (pid == 0) {
-		// Child: redirect daemon output to /dev/null to keep ruri's stdout clean.
+		// Child: redirect daemon stdout to /dev/null to keep ruri's
+		// stdout clean. stderr is intentionally kept visible so that
+		// bindfs's passthrough-degrade warning ("...disabling") is not
+		// silently swallowed - otherwise an explicit
+		// --passthrough=v2-upstream could silently downgrade to a plain
+		// FUSE mount without any trace.
 		int devnull = open("/dev/null", O_WRONLY);
 		if (devnull >= 0) {
 			dup2(devnull, STDOUT_FILENO);
-			dup2(devnull, STDERR_FILENO);
 		}
 		execv(bin, argv);
 		// execv() only returns on error.
@@ -273,6 +346,18 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	}
 	if (!bindfs_wait_mounted(target)) {
 		ruri_warning("{yellow}Warning: {base}bindfs mount did not appear in %ds, continuing\n", RURI_BINDFS_WAIT_SEC);
+		// Residue guard: bindfs daemonizes internally, so we cannot track
+		// the daemon pid. If the mount appears late (after our wait
+		// timeout), it would be orphaned: not tracked by the caller's
+		// error path. Do a final check and lazily detach it so the FUSE
+		// connection is aborted and the daemon exits (it sees ENODEV on
+		// /dev/fuse). ruri -U would also catch it via extra_mountpoint,
+		// but only if the container keeps running until then.
+		struct statfs buf;
+		if (statfs(target, &buf) == 0 && (buf.f_type == FUSE_SUPER_MAGIC || buf.f_type == RURI_BINDFS_SUPER_MAGIC)) {
+			ruri_warning("{yellow}Warning: {base}late bindfs mount detected at %s, detaching\n", target);
+			umount2(target, MNT_DETACH);
+		}
 		free(work);
 		return -1;
 	}
