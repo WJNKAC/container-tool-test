@@ -128,6 +128,17 @@ AS_IF([test "x$with_fuse2" = "xyes"],
     )]
 )
 
+# libfuse 3.18 uses conn->want_ext for capabilities above bit 31.
+save_CPPFLAGS="$CPPFLAGS"
+CPPFLAGS="$CPPFLAGS $fuse3_CFLAGS"
+AC_CHECK_MEMBERS([struct fuse_conn_info.want_ext], [], [],
+    [[#include <fuse.h>]])
+CPPFLAGS="$save_CPPFLAGS"
+if test x"$ac_cv_member_struct_fuse_conn_info_want_ext" = xyes ; then
+    AC_DEFINE([HAVE_FUSE_CONN_WANT_EXT], [1],
+              [Define to 1 if fuse_conn_info has want_ext])
+fi
+
 AC_CONFIG_FILES([Makefile \
     src/Makefile \
     tests/Makefile \

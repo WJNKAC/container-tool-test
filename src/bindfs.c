@@ -88,6 +88,7 @@
 #include "debug.h"
 #include "misc.h"
 #include "permchain.h"
+#include "pt-backend.h"
 #include "rate_limiter.h"
 #include "userinfo.h"
 #include "usermap.h"
@@ -707,7 +708,7 @@ static void *bindfs_init(struct fuse_conn_info *conn, struct fuse_config *cfg)
 static void *bindfs_init(struct fuse_conn_info *conn)
 #endif
 {
-    (void) conn;
+    bindfs_pt_conn_init(conn);
     #ifdef HAVE_FUSE_3
     cfg->use_ino = 1;
 
@@ -1374,6 +1375,7 @@ static int bindfs_create(const char *path, mode_t mode, struct fuse_file_info *f
     free(real_path);
 
     fi->fh = fd;
+    bindfs_pt_attach(fi, fd);
     return 0;
 }
 
@@ -1402,6 +1404,7 @@ static int bindfs_open(const char *path, struct fuse_file_info *fi)
         return -errno;
 
     fi->fh = fd;
+    bindfs_pt_attach(fi, fd);
     return 0;
 }
 
@@ -1563,6 +1566,7 @@ static int bindfs_release(const char *path, struct fuse_file_info *fi)
 {
     (void) path;
 
+    bindfs_pt_detach(fi);
     close(fi->fh);
 
     return 0;
@@ -1892,6 +1896,10 @@ static void print_usage(const char *progname)
            "  --multithreaded           Enable multithreaded mode. See man page\n"
            "                            for security issue with current implementation.\n"
            "  --forward-odirect=...     Forward O_DIRECT (it's cleared by default).\n"
+           "  --passthrough=BACKEND     Kernel FUSE passthrough: auto, off,\n"
+           "                            v1-android, v1:<nr>, v2-upstream.\n"
+           "                            Disabled with --direct-io, --forward-odirect,\n"
+           "                            --read-rate or --write-rate.\n"
            "\n"
            "FUSE options:\n"
            "  -o opt[,opt,...]          Mount options.\n"
@@ -2485,6 +2493,7 @@ int main(int argc, char *argv[])
         char *uid_offset;
         char *gid_offset;
         char *fsname;
+        char *passthrough;
     } od;
 
     #define OPT2(one, two, key) \
@@ -2568,6 +2577,7 @@ int main(int argc, char *argv[])
         OPT_OFFSET2("--forward-odirect=%s", "forward-odirect=%s", forward_odirect, -1),
         OPT_OFFSET2("--uid-offset=%s", "uid-offset=%s", uid_offset, -1),
         OPT_OFFSET2("--gid-offset=%s", "gid-offset=%s", gid_offset, -1),
+        OPT_OFFSET2("--passthrough=%s", "passthrough=%s", passthrough, -1),
         OPT_OFFSET("fsname=%s", fsname, -1),
 
         FUSE_OPT_END
@@ -2628,6 +2638,19 @@ int main(int argc, char *argv[])
     /* Parse options */
     if (fuse_opt_parse(&args, &od, options, &process_option) == -1)
         return 1;
+
+    /* Select passthrough backend. */
+    if (bindfs_pt_select(od.passthrough != NULL ? od.passthrough : "auto") != 0) {
+        fprintf(stderr, "bindfs: invalid --passthrough value: %s\n", od.passthrough);
+        return 1;
+    }
+    if (bindfs_pt_available() &&
+        bindfs_pt_incompatible(settings.direct_io, settings.forward_odirect,
+                               od.read_rate != NULL, od.write_rate != NULL)) {
+        fprintf(stderr, "bindfs: --passthrough is incompatible with --direct-io, "
+                        "--forward-odirect and --read-rate/--write-rate; disabling it\n");
+        bindfs_pt_select("off");
+    }
 
     /* Check that a source directory and a mount point was given */
     if (!settings.mntsrc || !settings.mntdest) {

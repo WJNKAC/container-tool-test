@@ -1,0 +1,123 @@
+diff --git a/include/fuse_android_compat.h b/include/fuse_android_compat.h
+new file mode 100644
+index 0000000..baafa77
+--- /dev/null
++++ b/include/fuse_android_compat.h
+@@ -0,0 +1,54 @@
++/*
++ * Android/Bionic compatibility for libfuse (used by the v1 passthrough patch).
++ *
++ * Bionic does not implement pthread cancellation or aligned_alloc, and the
++ * passthrough v1 backport needs the daemon to build on Android (Termux).
++ */
++
++#ifndef FUSE_ANDROID_COMPAT_H
++#define FUSE_ANDROID_COMPAT_H
++
++#include <pthread.h>
++#include <stdlib.h>
++
++#if defined(__ANDROID__)
++
++#ifndef PTHREAD_CANCEL_ENABLE
++#define PTHREAD_CANCEL_ENABLE 0
++#define PTHREAD_CANCEL_DISABLE 1
++#endif
++
++static inline int fuse_android_pthread_cancel(pthread_t t)
++{
++	(void)t;
++	return 0;
++}
++
++static inline int fuse_android_pthread_setcancelstate(int s, int *old)
++{
++	(void)s;
++	if (old)
++		*old = PTHREAD_CANCEL_ENABLE;
++	return 0;
++}
++
++static inline void *fuse_android_aligned_alloc(size_t alignment, size_t size)
++{
++	void *ptr = NULL;
++
++	if (size == 0)
++		return NULL;
++	if (alignment < sizeof(void *))
++		alignment = sizeof(void *);
++	if (posix_memalign(&ptr, alignment, size) != 0)
++		return NULL;
++	return ptr;
++}
++
++#define pthread_cancel fuse_android_pthread_cancel
++#define pthread_setcancelstate fuse_android_pthread_setcancelstate
++#define aligned_alloc fuse_android_aligned_alloc
++
++#endif /* __ANDROID__ */
++
++#endif /* FUSE_ANDROID_COMPAT_H */
+diff --git a/include/fuse_common.h b/include/fuse_common.h
+index b693459..b0d2b76 100644
+--- a/include/fuse_common.h
++++ b/include/fuse_common.h
+@@ -507,6 +507,9 @@ struct fuse_loop_config_v1 {
+  */
+ #define FUSE_CAP_PASSTHROUGH (1UL << 29)
+ 
++/** Android-style v1 passthrough (kernel INIT flag bit 31). */
++#define FUSE_CAP_PASSTHROUGH_V1 (1UL << 30)
++
+ /**
+  * Indicates that the file system cannot handle NFS export
+  *
+diff --git a/lib/fuse_lowlevel.c b/lib/fuse_lowlevel.c
+index 00c2815..f9cbe95 100644
+--- a/lib/fuse_lowlevel.c
++++ b/lib/fuse_lowlevel.c
+@@ -2762,6 +2762,8 @@ _do_init(fuse_req_t req, const fuse_ino_t nodeid, const void *op_in,
+ 			se->conn.capable_ext |= FUSE_CAP_EXPIRE_ONLY;
+ 		if (inargflags & FUSE_PASSTHROUGH)
+ 			se->conn.capable_ext |= FUSE_CAP_PASSTHROUGH;
++		if (inargflags & (1U << 31))
++			se->conn.capable_ext |= FUSE_CAP_PASSTHROUGH_V1;
+ 		if (inargflags & FUSE_NO_EXPORT_SUPPORT)
+ 			se->conn.capable_ext |= FUSE_CAP_NO_EXPORT_SUPPORT;
+ 		if (inargflags & FUSE_OVER_IO_URING)
+@@ -2918,6 +2920,8 @@ _do_init(fuse_req_t req, const fuse_ino_t nodeid, const void *op_in,
+ 		 */
+ 		outarg.max_stack_depth = se->conn.max_backing_stack_depth + 1;
+ 	}
++	if (se->conn.want_ext & FUSE_CAP_PASSTHROUGH_V1)
++		outargflags |= (1U << 31);
+ 	if (se->conn.want_ext & FUSE_CAP_NO_EXPORT_SUPPORT)
+ 		outargflags |= FUSE_NO_EXPORT_SUPPORT;
+ 	if (se->uring.enable && se->conn.want_ext & FUSE_CAP_OVER_IO_URING) {
+diff --git a/lib/meson.build b/lib/meson.build
+index fcd9574..1e3cb73 100644
+--- a/lib/meson.build
++++ b/lib/meson.build
+@@ -4,7 +4,7 @@ libfuse_sources = ['fuse.c', 'fuse_i.h', 'fuse_loop.c', 'fuse_loop_mt.c',
+                    'helper.c', 'modules/subdir.c', 'mount_util.c',
+                    'fuse_log.c', 'compat.c', 'util.c', 'util.h' ]
+ 
+-if host_machine.system().startswith('linux')
++if host_machine.system().startswith('linux') or host_machine.system() == 'android'
+    libfuse_sources += [ 'mount.c' ]
+ else
+    libfuse_sources += [ 'mount_bsd.c' ]
+diff --git a/meson.build b/meson.build
+index 1e6cbb7..eeec968 100644
+--- a/meson.build
++++ b/meson.build
+@@ -24,6 +24,9 @@ FUSE_HOTFIX_VERSION = version_list[2]
+ FUSE_RC_VERSION = version_parts.length() > 1 ? version_parts[1] : ''
+ 
+ platform = host_machine.system()
++if platform == 'android'
++  add_project_arguments('-include', meson.current_source_dir() + '/include/fuse_android_compat.h', language: 'c')
++endif
+ if platform == 'darwin'
+   error('libfuse does not support OS-X.\n' +
+         'Take a look at http://osxfuse.github.io/ or the more recent\n' +

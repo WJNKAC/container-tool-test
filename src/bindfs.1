@@ -435,6 +435,30 @@ See \fBopen\fP(2) for details about \fBO_DIRECT\fP.
 
 Only works on Linux. Ignored on other platforms.
 
+.TP
+.B \-\-passthrough=\fIbackend\fP, \-o passthrough=\fIbackend\fP
+Use kernel FUSE passthrough so read/write/mmap on matching files are served
+directly by the kernel from the backing file, bypassing the bindfs daemon.
+\fIbackend\fP is one of:
+\fBauto\fP (probe v2 then v1),
+\fBoff\fP,
+\fBv1-android\fP (Android backport: kernel INIT flag bit 31, ioctl
+FUSE_DEV_IOC_PASSTHROUGH_OPEN, reply field passthrough_fh),
+\fBv1:\fP\fInr\fP (same protocol with a configurable ioctl number for vendor
+backports),
+\fBv2-upstream\fP (upstream kernels >= 5.15: FUSE_DEV_IOC_BACKING_OPEN/CLOSE,
+reply field backing_id).
+
+Requires a patched libfuse (see patches/libfuse-v1-capability.patch) for the
+v1 dialects; v2 needs libfuse >= 3.17. Passthrough is automatically disabled
+(with a warning) when \fB\-\-direct\-io\fP, \fB\-\-forward\-odirect\fP,
+\fB\-\-read\-rate\fP or \fB\-\-write\-rate\fP is used, since those features
+cannot operate once the data plane bypasses the daemon.
+UID/GID and permission mirroring still apply: permission decisions are made at
+open/create time and enforced by the kernel against the mapped attributes.
+The v1 kernel releases backing files automatically when the FUSE file is
+released; v2 files are closed via FUSE_DEV_IOC_BACKING_CLOSE on release.
+
 
 .SH FUSE OPTIONS
 
