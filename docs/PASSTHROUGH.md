@@ -89,3 +89,15 @@ clang -target aarch64-linux-android26 -std=gnu11 \
 注意 `FUSE_DEV_IOC_PASSTHROUGH_OPEN` 返回 id 的正值即成功；该内核的
 `FUSE_CANONICAL_PATH`（opcode 2016）属厂商扩展，与 passthrough 无关。
 `BINDFS_PT_DEBUG=1` 可打印 init/ioctl/attach 调试信息。
+
+## 实测（x86_64 Debian，kernel 6.12.117 `CONFIG_FUSE_PASSTHROUGH=y`，2026-12-20）
+
+构建与 Android 相同流程（补丁在干净 Linux 上直接可用）；libfuse 安装前缀
+为 `lib/x86_64-linux-gnu/`，bindfs 需要链接该目录下的 `libfuse3.so`。
+
+- **root 运行（daemon 有 CAP_SYS_ADMIN）**：`v2 ioctl backing_open ... -> id=1 errno=0`，
+  每个 open 拿到独立 backing id。16MB 读：READ=0 WRITE=0（对照组 off 为
+  READ=194）；16MB 写：READ=0 WRITE=0，md5 与源一致。umount 正常。
+- **非 root 运行**：`backing_open -> EPERM`（upstream 内核要求
+  CAP_SYS_ADMIN），框架自动降级为普通 FUSE 读写，挂载与读写均正常。
+- 结论：`v2-upstream` 后端在 upstream 6.12 内核上功能与降级行为均符合预期。
