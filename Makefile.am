@@ -8,6 +8,7 @@ ruri_SOURCES = \
 	src/chroot.c \
 	src/config.c \
 	src/cprintf.c \
+	src/bindfs.c \
 	src/elf-magic.c \
 	src/info.c \
 	src/k2v.c \

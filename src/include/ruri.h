@@ -325,6 +325,8 @@ void ruri_run_chroot_container(struct RURI_CONTAINER *_Nonnull container);
 void ruri_run_rootless_container(struct RURI_CONTAINER *_Nonnull container);
 void ruri_run_rootless_chroot_container(struct RURI_CONTAINER *_Nonnull container);
 int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsigned int mountflags);
+bool ruri_bindfs_find_binary(char *_Nonnull out, size_t len);
+int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, unsigned int mountflags);
 void ruri_umount_container(const char *_Nonnull container_dir);
 void ruri_read_config(struct RURI_CONTAINER *_Nonnull container, const char *_Nonnull path);
 void ruri_set_limit(const struct RURI_CONTAINER *_Nonnull container);

@@ -137,7 +137,7 @@ static char *cut_mount_fs_type(const char *_Nonnull source)
 	 *   - "F2FS:"    : Mounts an F2FS filesystem at the target.
 	 *   - "EROFS:"   : Mounts an EROFS filesystem at the target.
 	 */
-	char *fstypes[] = { "OVERLAY:", "TMPFS:", "EXT4:", "FAT32:", "NTFS:", "XFS:", "EXFAT:", "F2FS:", "EROFS:" };
+	char *fstypes[] = { "OVERLAY:", "TMPFS:", "EXT4:", "FAT32:", "NTFS:", "XFS:", "EXFAT:", "F2FS:", "EROFS:", "BINDFS::" };
 	for (int i = 0; i < sizeof(fstypes) / sizeof(fstypes[0]); i++) {
 		if (strncmp(source, fstypes[i], strlen(fstypes[i])) == 0) {
 			return strdup(fstypes[i]);
@@ -198,8 +198,9 @@ void ruri_convert_mountpoints_to_absolute(struct RURI_CONTAINER *container)
 				ruri_error("{red}Error: Internal error: cut_mount_fs_type() returned wrong fs type for source %s\n", source);
 			}
 			source += strlen(fstype);
-			// For OVERLAY and TMPFS, we don't need to convert to absolute path.
-			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0) {
+			// For OVERLAY, TMPFS and BINDFS, we don't need to convert to absolute path.
+			// BINDFS source embeds options and is parsed in bindfs.c.
+			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0 || strcmp(fstype, "BINDFS::") == 0) {
 				free(fstype);
 				free(flags);
 				continue;
@@ -243,8 +244,9 @@ void ruri_convert_mountpoints_to_absolute(struct RURI_CONTAINER *container)
 				ruri_error("{red}Error: Internal error: cut_mount_fs_type() returned wrong fs type for source %s\n", source);
 			}
 			source += strlen(fstype);
-			// For OVERLAY and TMPFS, we don't need to convert to absolute path.
-			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0) {
+			// For OVERLAY, TMPFS and BINDFS, we don't need to convert to absolute path.
+			// BINDFS source embeds options and is parsed in bindfs.c.
+			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0 || strcmp(fstype, "BINDFS::") == 0) {
 				free(fstype);
 				free(flags);
 				continue;
@@ -295,8 +297,9 @@ void ruri_convert_rootfs_source_to_absolute(struct RURI_CONTAINER *container)
 				ruri_error("{red}Error: Internal error: cut_mount_fs_type() returned wrong fs type for source %s\n", source);
 			}
 			source += strlen(fstype);
-			// For OVERLAY and TMPFS, we don't need to convert to absolute path.
-			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0) {
+			// For OVERLAY, TMPFS and BINDFS, we don't need to convert to absolute path.
+			// BINDFS source embeds options and is parsed in bindfs.c.
+			if (strcmp(fstype, "OVERLAY:") == 0 || strcmp(fstype, "TMPFS:") == 0 || strcmp(fstype, "BINDFS::") == 0) {
 				free(fstype);
 				free(flags);
 				return;
@@ -767,6 +770,15 @@ static int mount_other_type(const char *_Nonnull source, const char *_Nonnull ta
 	 *   - 0 on success.
 	 *   - -1 on failure or if the source type is unsupported.
 	 */
+	if (strncmp(source, "BINDFS::", strlen("BINDFS::")) == 0) {
+		// bindfs passthrough mount, handled by external binary.
+		// Format: "BINDFS::[options::]<source>".
+		ruri_log("{base}Mounting {cyan}%s{base} to {cyan}%s{base} with flags {cyan}%d{base}\n", source, target, mountflags);
+		if (mk_mountpoint_dir(target) != 0) {
+			return -1;
+		}
+		return ruri_bindfs_mount(source + strlen("BINDFS::"), target, mountflags);
+	}
 	if (strncmp(source, "OVERLAY:", strlen("OVERLAY:")) == 0) {
 		// OverlayFS mount.
 		ruri_log("{base}Mounting {cyan}%s{base} to {cyan}%s{base} with flags {cyan}%d{base}\n", source, target, mountflags);
