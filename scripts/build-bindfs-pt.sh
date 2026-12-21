@@ -1,0 +1,120 @@
+#!/bin/bash
+# 构建脚本：bindfs passthrough + ruri（含 BINDFS: 集成）
+#
+# 用法：
+#   ./scripts/build-bindfs-pt.sh host    # x86/主机：补丁版 libfuse + bindfs + ruri
+#   ./scripts/build-bindfs-pt.sh android # Android 交叉编译（Termux NDK 环境或 on-device）
+#   ./scripts/build-bindfs-pt.sh ruri    # 只构建 ruri
+#
+# 环境变量：
+#   LIBFUSE_DIR     已 clone 的 libfuse 3.18.3 源码目录（host 模式必需，
+#                   若不存在会自动 clone）
+#   NDK_CLANG       Android 交叉编译 clang 路径（android 模式必需，
+#                   例：$TOOLCHAIN/bin/aarch64-linux-android26-clang）
+#
+# 产物：
+#   ../bindfs/src/bindfs          # host 版 bindfs（passthrough 框架）
+#   ../bindfs/bindfs-pt-android   # Android 版（android 模式）
+#   src/ruri/ruri                              # 带 BINDFS:: 集成的 ruri
+
+set -euo pipefail
+SELF_RURI="$(cd "$(dirname "${0}")/.." && pwd)"
+# bindfs passthrough 源码已迁出 self-ruri（独立仓库 labs/src/bindfs，
+# 分支 dev-passthrough）。可用 $BINDFS_PT_DIR 覆盖。
+BINDFS_PT_DIR="${BINDFS_PT_DIR:-$(cd "$SELF_RURI/../bindfs" && pwd)}"
+BP="$BINDFS_PT_DIR"
+RURI="$SELF_RURI/src/ruri"
+BUILD="$SELF_RURI/build"
+mkdir -p "$BUILD"
+LF_PREFIX="$BUILD/lf"
+
+msg() { echo "[build-bindfs-pt] $*"; }
+
+build_patched_libfuse() {
+	msg "构建补丁版 libfuse 3.18.3 (prefix=$LF_PREFIX)"
+	if [ ! -d "${LIBFUSE_DIR:-}" ]; then
+		LIBFUSE_DIR="$BUILD/libfuse"
+		mkdir -p "$BUILD"
+		if [ ! -d "$LIBFUSE_DIR" ]; then
+			git clone --depth 1 --branch fuse-3.18.3 \
+				https://github.com/libfuse/libfuse "$LIBFUSE_DIR"
+		fi
+	fi
+	if grep -q "FUSE_CAP_PASSTHROUGH_V1" "$LIBFUSE_DIR/include/fuse_common.h" 2>/dev/null; then
+		msg "libfuse 已含 V1 补丁，跳过 apply"
+	else
+		git -C "$LIBFUSE_DIR" apply --check "$BP/patches/libfuse-v1-capability.patch"
+		git -C "$LIBFUSE_DIR" apply "$BP/patches/libfuse-v1-capability.patch"
+	fi
+	if [ -x "$LIBFUSE_DIR/build/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/x86_64-linux-gnu/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/libfuse3.so" ]; then
+		msg "libfuse 已构建/安装，跳过"
+	else
+		meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
+			-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
+			-Ddisable-mtab=true -Denable-io-uring=false >/dev/null
+		ninja -C "$LIBFUSE_DIR/build"
+		ninja -C "$LIBFUSE_DIR/build" install
+	fi
+}
+
+build_bindfs_host() {
+	msg "构建 bindfs (host, passthrough 框架)"
+	# autotools 源树内 configure 可能触发安全钩子/污染源树，用外树构建。
+	mkdir -p "$BUILD/bindfs"
+	(
+		cd "$BUILD/bindfs"
+		"$BP/configure" PKG_CONFIG_PATH="$LF_PREFIX/lib/pkgconfig" \
+			CPPFLAGS="-I$LF_PREFIX/include" \
+			LDFLAGS="-L$LF_PREFIX/lib -L$LF_PREFIX/lib/x86_64-linux-gnu -Wl,-rpath,$LF_PREFIX/lib"
+		make -j"$(nproc)"
+	)
+	cp -f "$BUILD/bindfs/src/bindfs" "$BP/src/bindfs"
+	msg "bindfs -> $BP/src/bindfs"
+}
+
+build_bindfs_android() {
+	: "${NDK_CLANG:?android 模式需要 NDK_CLANG（如 \$TOOLCHAIN/bin/aarch64-linux-android26-clang）}"
+	msg "Android 交叉编译 bindfs (target aarch64-linux-android26)"
+	# 注意：默认 android24 缺 getpwent/setpwent，必须用 android26 及以上 API level。
+	SRCDIR="$(dirname "$NDK_CLANG")/../.."
+	LF="$LF_PREFIX"
+	( cd "$BP" && "$NDK_CLANG" -target aarch64-linux-android26 -std=gnu11 \
+		-D_DEFAULT_SOURCE -D_BSD_SOURCE -DFUSE_USE_VERSION=34 -include sys/stat.h \
+		-I. -Isrc -I"$LF/include/fuse3" \
+		src/*.c \
+		-L"$LF/lib" -lfuse3 -o bindfs-pt-android )
+	msg "bindfs-pt-android -> $BP/bindfs-pt-android"
+}
+
+build_ruri() {
+	msg "构建 ruri（BINDFS: 集成）"
+	(
+		cd "$RURI"
+		./configure --disable-libseccomp
+		make -j"$(nproc)"
+	)
+	msg "ruri -> $RURI/ruri"
+}
+
+case "${1:-}" in
+host)
+	mkdir -p "$BUILD"
+	build_patched_libfuse
+	build_bindfs_host
+	build_ruri
+	;;
+android)
+	mkdir -p "$BUILD"
+	build_patched_libfuse
+	build_bindfs_android
+	build_ruri
+	;;
+ruri)
+	build_ruri
+	;;
+*)
+	echo "用法: $0 {host|android|ruri}" >&2
+	exit 1
+	;;
+esac
+msg "完成"
