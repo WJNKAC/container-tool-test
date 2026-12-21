@@ -9,7 +9,7 @@
 ### 1.1 host（x86_64 Linux）
 
 ```sh
-./scripts/build-bindfs-pt.sh host
+../self-ruri/scripts/build-bindfs-pt.sh host
 ```
 
 脚本自动完成：
@@ -39,7 +39,7 @@
 
 ```sh
 NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
-  ./scripts/build-bindfs-pt.sh android
+  ../self-ruri/scripts/build-bindfs-pt.sh android
 ```
 
 要点（沿用 PASSTHROUGH.md 实测结论）：
@@ -55,7 +55,7 @@ NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
 ### 2.1 自动化（host，root）
 
 ```sh
-sudo ./scripts/test-bindfs-pt.sh
+sudo ../self-ruri/scripts/test-bindfs-pt.sh
 ```
 
 覆盖：off 后端挂载（FUSE READ > 0，非旁路）、v2-upstream 后端（root 下
