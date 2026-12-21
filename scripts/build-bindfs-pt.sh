@@ -13,15 +13,15 @@
 #                   例：$TOOLCHAIN/bin/aarch64-linux-android26-clang）
 #
 # 产物：
-#   ../bindfs/src/bindfs          # host 版 bindfs（passthrough 框架）
-#   ../bindfs/bindfs-pt-android   # Android 版（android 模式）
+#   src/bindfs/src/bindfs         # host 版 bindfs（passthrough 框架）
+#   src/bindfs/bindfs-pt-android  # Android 版（android 模式）
 #   src/ruri/ruri                              # 带 BINDFS:: 集成的 ruri
 
 set -euo pipefail
 SELF_RURI="$(cd "$(dirname "${0}")/.." && pwd)"
 # bindfs passthrough 源码已迁出 self-ruri（独立仓库 labs/src/bindfs，
 # 分支 dev-passthrough）。可用 $BINDFS_PT_DIR 覆盖。
-BINDFS_PT_DIR="${BINDFS_PT_DIR:-$(cd "$SELF_RURI/../bindfs" && pwd)}"
+BINDFS_PT_DIR="${BINDFS_PT_DIR:-$SELF_RURI/src/bindfs}"
 BP="$BINDFS_PT_DIR"
 RURI="$SELF_RURI/src/ruri"
 BUILD="$SELF_RURI/build"

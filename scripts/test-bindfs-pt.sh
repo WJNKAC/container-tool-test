@@ -13,9 +13,12 @@
 
 set -uo pipefail
 SELF_RURI="$(cd "$(dirname "${0}")/.." && pwd)"
-BINDFS="${BINDFS_PT_DIR:-$SELF_RURI/../bindfs}/src/bindfs"
+BINDFS="${BINDFS_PT_DIR:-$SELF_RURI/src/bindfs}/src/bindfs"
 RURI="$SELF_RURI/src/ruri/ruri"
-WORK="$(mktemp -d "${TMPDIR:-$SELF_RURI/build}/bindfs-pt-test.XXXXXX" 2>/dev/null || mktemp -d)"
+# 注意：/tmp 可能是极小的 tmpfs（本机 10M），默认落到 labs/build/
+mkdir -p "$SELF_RURI/build"
+WORK="$(mktemp -d "${TMPDIR:-$SELF_RURI/build}/bindfs-pt-test.XXXXXX" 2>/dev/null \
+	|| mktemp -d "$SELF_RURI/build/bindfs-pt-test.XXXXXX")"
 SIZE_MB=16
 FAIL=0
 

@@ -1,9 +1,9 @@
-# self-ruri：bindfs 外置二进制集成——构建与测试
+# labs：ruri 的 bindfs 外置二进制集成——构建与测试
 
 bindfs 是**外部引入**的二进制（不链入 ruri，随包分发），文档随之分仓。
-2026-12-21 起 bindfs passthrough 源码已迁出 self-ruri，独立仓库位于
-`../bindfs`（分支 `dev-passthrough`）；其构建与 passthrough 数据面验证见
-`../bindfs/docs/BUILD-TEST.md`（及 `PASSTHROUGH.md`）；
+2026-12-21 起 bindfs passthrough 源码已迁出 self-ruri，作为 labs subtree 维护，位于
+`src/bindfs`（labs subtree，分支 `dev-passthrough`）；其构建与 passthrough 数据面验证见
+`src/bindfs/docs/BUILD-TEST.md`（及 `PASSTHROUGH.md`）；
 本文档只覆盖 ruri 侧 `BINDFS::` 挂载源的集成。
 
 ## 0. 目录与产物一览
@@ -34,7 +34,7 @@ cd src/ruri && ./configure --disable-libseccomp && make -j$(nproc)
 ```
 
 bindfs 构建细节（libfuse 补丁、android26 API level、bionic 兼容）见
-`../bindfs/docs/BUILD-TEST.md`。
+`src/bindfs/docs/BUILD-TEST.md`。
 
 ## 2. ruri 侧集成行为
 
@@ -96,7 +96,7 @@ bindfs 构建细节（libfuse 补丁、android26 API level、bionic 兼容）见
 ### 3.2 ruri 端到端（需容器 rootfs）
 
 ```sh
-export RURI_BINDFS_BIN=$PWD/../bindfs/src/bindfs
+export RURI_BINDFS_BIN=$PWD/src/bindfs/src/bindfs
 sudo ./src/ruri/ruri -r <rootfs> \
   -m "BINDFS::backend=auto,uid=0::$PWD/test-src" /mnt/data sh
 # 容器内：md5 /mnt/data/big.bin 与源一致；stat -f /mnt/data → fuse.bindfs
@@ -114,7 +114,7 @@ sudo ./src/ruri/ruri -U <rootfs>   # 卸载，确认无残留
 | passthrough 版本降级异常 | bindfs stderr 不再被重定向吞掉，降级告警可见 |
 | `:` 参数解析逃逸 | options 段全量白名单校验 + source 绝对路径 + argv `--` + backend/uid/gid 校验 |
 
-bindfs 侧职责见 `../bindfs/docs/BUILD-TEST.md` §3。
+bindfs 侧职责见 `src/bindfs/docs/BUILD-TEST.md` §3。
 
 ## 5. 已知坑位备忘
 
