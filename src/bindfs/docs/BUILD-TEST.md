@@ -104,3 +104,38 @@ commit 02eb209）。手工验证：
 | 参数解析逃逸 | bindfs 支持 `--` getopt 终止符（上游调用方应使用）；backend/uid/gid 值由调用方校验 |
 
 实测数据（MT6853、x86 6.12）见 `PASSTHROUGH.md`。
+
+## 8. autotools 构建路径（autogen.sh + configure + make）
+
+本分支保留标准 autotools 入口，实测可用（x86 6.12 内核、gcc），但**裸跑会失败**，
+需补两个条件：
+
+```sh
+# 1) 生成构建系统
+./autogen.sh                      # autoreconf -fi，需要 autoconf/automake/libtool
+
+# 2) configure 时必须提供：
+#    - CFLAGS 加 -DFUSE_USE_VERSION=34（源码未默认定义，缺了报
+#      "only API version 30 or greater is supported" / "FUSE_USE_VERSION not defined"）
+#    - PKG_CONFIG_PATH 指向补丁版 libfuse3（或版本 >=3.17 的系统 libfuse3）
+#    - 若用补丁版 libfuse，建议 LDFLAGS 加 rpath，否则运行时会解析到系统库
+PKG_CONFIG_PATH=$LF/lib/x86_64-linux-gnu/pkgconfig \
+CFLAGS="-DFUSE_USE_VERSION=34" \
+LDFLAGS="-L$LF/lib/x86_64-linux-gnu -Wl,-rpath,$LF/lib/x86_64-linux-gnu" \
+./configure
+make -j$(nproc)   # 产物 src/bindfs
+
+# 3) distclean 支持
+make distclean
+```
+
+实测记录（2026-12-23）：autogen.sh=0、configure=0、make=0，产物 `src/bindfs
+--version` 正常输出 1.18.4。
+
+后端兼容性说明：
+- **v2-upstream / off**：系统 libfuse3 >= 3.17 即可（FUSE_CAP_PASSTHROUGH 由
+  libfuse 映射，pt-compat.h 自动适配）；
+- **v1-android（V1 capability）**：运行时必须链接补丁版 libfuse（静态链接的
+  Android 构建不受影响；host 动态链接需 rpath 指向补丁版）。
+
+`scripts/build-bindfs-pt.sh host`（labs/scripts）走的是同一逻辑的自动化版本。
