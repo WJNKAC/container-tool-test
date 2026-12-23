@@ -52,9 +52,18 @@ build_patched_libfuse() {
 	if [ -x "$LIBFUSE_DIR/build/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/x86_64-linux-gnu/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/libfuse3.so" ]; then
 		msg "libfuse 已构建/安装，跳过"
 	else
-		meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
-			-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
-			-Ddisable-mtab=true -Denable-io-uring=false >/dev/null
+		msg "meson setup -> $LIBFUSE_DIR/build（安装前缀 $LF_PREFIX）"
+		# android 模式：必须用 NDK clang 编 libfuse，否则 chroot 环境下默认
+		# cc 产出 glibc 版 .so，bionic 的 bindfs 链接会失败
+		if [ -n "${NDK_CLANG:-}" ]; then
+			CC="$NDK_CLANG" meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
+				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
+				-Ddisable-mtab=true -Denable-io-uring=false
+		else
+			meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
+				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
+				-Ddisable-mtab=true -Denable-io-uring=false
+		fi
 		ninja -C "$LIBFUSE_DIR/build"
 		ninja -C "$LIBFUSE_DIR/build" install
 	fi
