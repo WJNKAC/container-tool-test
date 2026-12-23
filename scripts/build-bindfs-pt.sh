@@ -49,8 +49,15 @@ build_patched_libfuse() {
 		git -C "$LIBFUSE_DIR" apply --check "$BP/patches/libfuse-v1-capability.patch"
 		git -C "$LIBFUSE_DIR" apply "$BP/patches/libfuse-v1-capability.patch"
 	fi
-	if [ -f "$LF_PREFIX/include/fuse3/fuse.h" ] || [ -f "$LF_PREFIX/include/fuse.h" ]; then
-		msg "libfuse 已安装（含头文件），跳过"
+	if [ -f "$LF_PREFIX/include/fuse3/fuse.h" ] && [ -f "$LF_PREFIX/lib/libfuse3.a" ]; then
+		msg "libfuse 已安装（含头文件+静态库），跳过"
+	elif [ -f "$LF_PREFIX/include/fuse3/fuse.h" ] || [ -f "$LF_PREFIX/include/fuse.h" ]; then
+		# 只有头文件没有静态库：补编 static（android 模式必须静态链接，
+		# 动态链到 Termux 自带的 libfuse3.so 会拿到未打补丁的版本）
+		msg "libfuse 缺静态库，重配 default_library=both 后补编"
+		meson configure "$LIBFUSE_DIR/build" -Ddefault_library=both
+		ninja -C "$LIBFUSE_DIR/build"
+		ninja -C "$LIBFUSE_DIR/build" install
 	elif [ -x "$LIBFUSE_DIR/build/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/x86_64-linux-gnu/libfuse3.so" ]; then
 		# 之前只 build 没 install 的残留：补装头文件，否则 android 编译找不到 fuse.h
 		msg "libfuse 已构建但缺头文件，补 ninja install"
@@ -61,10 +68,12 @@ build_patched_libfuse() {
 		# cc 产出 glibc 版 .so，bionic 的 bindfs 链接会失败
 		if [ -n "${NDK_CLANG:-}" ]; then
 			CC="$NDK_CLANG" meson setup "$LIBFUSE_DIR/build" "$LIBFUSE_DIR" --prefix="$LF_PREFIX" \
+				-Ddefault_library=both \
 				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
 				-Ddisable-mtab=true -Denable-io-uring=false
 		else
 			meson setup "$LIBFUSE_DIR/build" "$LIBFUSE_DIR" --prefix="$LF_PREFIX" \
+				-Ddefault_library=both \
 				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
 				-Ddisable-mtab=true -Denable-io-uring=false
 		fi
@@ -104,11 +113,14 @@ build_bindfs_android() {
 		[ -n "$LF_INC" ] || { echo "ERROR: 找不到 fuse.h，请检查 $LF_PREFIX 安装" >&2; exit 1; }
 	fi
 	msg "libfuse 头文件目录: $LF_INC"
+	LF_STATIC="$LF/lib/libfuse3.a"
+	[ -f "$LF_STATIC" ] || { echo "ERROR: 找不到 $LF_STATIC，需先构建/安装静态版 libfuse" >&2; exit 1; }
+	msg "静态链接 $LF_STATIC（避免动态链到 Termux 未打补丁的 libfuse3.so）"
 	( cd "$BP" && "$NDK_CLANG" -target aarch64-linux-android26 -std=gnu11 \
 		-D_DEFAULT_SOURCE -D_BSD_SOURCE -DFUSE_USE_VERSION=34 -include sys/stat.h \
 		-I. -Isrc -I"$LF_INC" \
 		src/*.c \
-		-L"$LF/lib" -lfuse3 -o bindfs-pt-android )
+		"$LF_STATIC" -o bindfs-pt-android )
 	msg "bindfs-pt-android -> $BP/bindfs-pt-android"
 }
 
