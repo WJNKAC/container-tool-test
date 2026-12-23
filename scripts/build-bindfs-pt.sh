@@ -49,8 +49,13 @@ build_patched_libfuse() {
 		git -C "$LIBFUSE_DIR" apply --check "$BP/patches/libfuse-v1-capability.patch"
 		git -C "$LIBFUSE_DIR" apply "$BP/patches/libfuse-v1-capability.patch"
 	fi
-	if [ -x "$LIBFUSE_DIR/build/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/x86_64-linux-gnu/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/libfuse3.so" ]; then
-		msg "libfuse 已构建/安装，跳过"
+	if [ -f "$LF_PREFIX/include/fuse3/fuse.h" ] || [ -f "$LF_PREFIX/include/fuse.h" ]; then
+		msg "libfuse 已安装（含头文件），跳过"
+	elif [ -x "$LIBFUSE_DIR/build/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/libfuse3.so" ] || [ -f "$LF_PREFIX/lib/x86_64-linux-gnu/libfuse3.so" ]; then
+		# 之前只 build 没 install 的残留：补装头文件，否则 android 编译找不到 fuse.h
+		msg "libfuse 已构建但缺头文件，补 ninja install"
+		ninja -C "$LIBFUSE_DIR/build" install
+	else
 	else
 		msg "meson setup -> $LIBFUSE_DIR/build（安装前缀 $LF_PREFIX）"
 		# android 模式：必须用 NDK clang 编 libfuse，否则 chroot 环境下默认
@@ -90,9 +95,19 @@ build_bindfs_android() {
 	# 注意：默认 android24 缺 getpwent/setpwent，必须用 android26 及以上 API level。
 	SRCDIR="$(dirname "$NDK_CLANG")/../.."
 	LF="$LF_PREFIX"
+	# 实际探测 fuse.h 所在目录（install 布局可能是 include/fuse3 或 include）
+	if [ -f "$LF/include/fuse3/fuse.h" ]; then
+		LF_INC="$LF/include/fuse3"
+	elif [ -f "$LF/include/fuse.h" ]; then
+		LF_INC="$LF/include"
+	else
+		LF_INC="$(dirname "$(find "$LF" -name fuse.h -print -quit 2>/dev/null)")"
+		[ -n "$LF_INC" ] || { echo "ERROR: 找不到 fuse.h，请检查 $LF_PREFIX 安装" >&2; exit 1; }
+	fi
+	msg "libfuse 头文件目录: $LF_INC"
 	( cd "$BP" && "$NDK_CLANG" -target aarch64-linux-android26 -std=gnu11 \
 		-D_DEFAULT_SOURCE -D_BSD_SOURCE -DFUSE_USE_VERSION=34 -include sys/stat.h \
-		-I. -Isrc -I"$LF/include/fuse3" \
+		-I. -Isrc -I"$LF_INC" \
 		src/*.c \
 		-L"$LF/lib" -lfuse3 -o bindfs-pt-android )
 	msg "bindfs-pt-android -> $BP/bindfs-pt-android"
