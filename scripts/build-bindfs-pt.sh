@@ -102,7 +102,8 @@ build_ruri() {
 	msg "构建 ruri（BINDFS: 集成）"
 	(
 		cd "$RURI"
-		./configure --disable-libseccomp
+		RURI_CONF="${RURI_CONF:---disable-libseccomp --disable-libcap}"
+		./configure $RURI_CONF
 		make -j"$(nproc)"
 	)
 	msg "ruri -> $RURI/ruri"
