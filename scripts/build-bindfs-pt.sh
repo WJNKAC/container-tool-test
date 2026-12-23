@@ -56,11 +56,11 @@ build_patched_libfuse() {
 		# android 模式：必须用 NDK clang 编 libfuse，否则 chroot 环境下默认
 		# cc 产出 glibc 版 .so，bionic 的 bindfs 链接会失败
 		if [ -n "${NDK_CLANG:-}" ]; then
-			CC="$NDK_CLANG" meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
+			CC="$NDK_CLANG" meson setup "$LIBFUSE_DIR/build" "$LIBFUSE_DIR" --prefix="$LF_PREFIX" \
 				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
 				-Ddisable-mtab=true -Denable-io-uring=false
 		else
-			meson setup "$LIBFUSE_DIR/build" --prefix="$LF_PREFIX" \
+			meson setup "$LIBFUSE_DIR/build" "$LIBFUSE_DIR" --prefix="$LF_PREFIX" \
 				-Dutils=false -Dexamples=false -Dtests=false -Duseroot=false \
 				-Ddisable-mtab=true -Denable-io-uring=false
 		fi
