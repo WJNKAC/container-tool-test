@@ -33,10 +33,13 @@ msg() { echo "[build-bindfs-pt] $*"; }
 build_patched_libfuse() {
 	msg "构建补丁版 libfuse 3.18.3 (prefix=$LF_PREFIX)"
 	if [ ! -d "${LIBFUSE_DIR:-}" ]; then
-		LIBFUSE_DIR="$BUILD/libfuse"
+		# libfuse 已作为 labs subtree 维护（src/libfuse，fuse-3.18.3 + 补丁提交，
+		# 见 docs/SUBTREE.md）；设备端无需再 clone。
+		LIBFUSE_DIR="$SELF_RURI/src/libfuse"
 		mkdir -p "$BUILD"
 		if [ ! -d "$LIBFUSE_DIR" ]; then
-			git clone --depth 1 --branch fuse-3.18.3 \
+			# 兜底：subtree 不存在时（极少数独立部署场景）自动 clone
+			git clone --branch fuse-3.18.3 \
 				https://github.com/libfuse/libfuse "$LIBFUSE_DIR"
 		fi
 	fi
