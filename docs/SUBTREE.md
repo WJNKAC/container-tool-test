@@ -4,7 +4,9 @@
 
 - `src/ruri` ← 独立仓库 `history/repos/ruri` 分支 `dev-bindfs-pass-through`（HEAD 02eb209）
 - `src/bindfs` ← 独立仓库 `history/repos/bindfs` 分支 `dev-passthrough`（HEAD c0c8a6c）
-- `src/libfuse` ← 独立仓库 `history/repos/libfuse` 标签 `fuse-3.18.3`（HEAD 3dbcfce6，upstream 原样）；V1 capability 补丁在 `libfuse-a72` 分支上提交，见下节
+- `src/libfuse` ← 独立仓库 `history/repos/libfuse` 标签 `fuse-3.18.3`（HEAD 3dbcfce6）。**实现用文件夹区分**（不用 labs 分支）：
+  - `src/libfuse/upstream/` —— upstream 原样，subtree pull 的目标前缀；
+  - `src/libfuse/v1-android/` —— 打好 V1 capability 补丁的完整源码副本，构建脚本直接使用它。
 
 `history/repos/` 下的独立 clone 是 subtree 的源仓库（remote），labs 顶层不再引用嵌套仓库。
 
@@ -35,22 +37,20 @@ git subtree pull --prefix=src/ruri <ruri 上游 remote> master
 
 注意：不要在 subtree 目录内单独 `git init`/建仓库；`history/self-ruri` 为已退役的旧工作区存档，仅供查阅。
 
-## libfuse 的补丁维护（libfuse-a72 分支）
+## libfuse 的补丁维护（文件夹方案）
 
-`src/libfuse` 保持 upstream 原样；V1 capability 补丁
-（`src/bindfs/patches/libfuse-v1-capability.patch`）以提交形式打在
-labs 的 `libfuse-a72` 分支上：
+补丁以提交形式固化在 `src/libfuse/v1-android/`，`upstream/` 保持原样；
+补丁原件唯一来源：`src/bindfs/patches/libfuse-v1-capability.patch`。
+注意：在 subtree 子目录里 `git apply` 会误报"已应用"，须用 GNU `patch -p1`
+或在 `history/repos/libfuse`（真 git 仓库）里 apply 后同步文件。
+
+upstream 更新流程：
 
 ```sh
-# 查看补丁内容
-git diff main libfuse-a72 -- src/libfuse
-
-# upstream 更新后重新打补丁：
-git subtree pull --prefix=src/libfuse history/repos/libfuse fuse-3.18.3
-git switch libfuse-a72 && git merge main
-git -C src/libfuse apply --3way src/bindfs/patches/libfuse-v1-capability.patch
+git subtree pull --prefix=src/libfuse/upstream history/repos/libfuse fuse-3.18.3
+# 重放补丁：在 history/repos/libfuse 里 apply 后，同步改动文件到 v1-android/
+git -C history/repos/libfuse apply src/bindfs/patches/libfuse-v1-capability.patch
+cp <5 个改动文件> src/libfuse/v1-android/<对应路径>/
+git -C history/repos/libfuse checkout -- .   # 恢复源仓库
 git add src/libfuse && git commit
 ```
-
-设备端构建直接使用 `src/libfuse`（build-bindfs-pt.sh 默认取它，
-已打补丁则跳过 apply），无需网络 clone。

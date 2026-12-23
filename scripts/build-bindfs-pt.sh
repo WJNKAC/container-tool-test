@@ -35,7 +35,7 @@ build_patched_libfuse() {
 	if [ ! -d "${LIBFUSE_DIR:-}" ]; then
 		# libfuse 已作为 labs subtree 维护（src/libfuse，fuse-3.18.3 + 补丁提交，
 		# 见 docs/SUBTREE.md）；设备端无需再 clone。
-		LIBFUSE_DIR="$SELF_RURI/src/libfuse"
+		LIBFUSE_DIR="$SELF_RURI/src/libfuse/v1-android"
 		mkdir -p "$BUILD"
 		if [ ! -d "$LIBFUSE_DIR" ]; then
 			# 兜底：subtree 不存在时（极少数独立部署场景）自动 clone
