@@ -56,7 +56,6 @@ build_patched_libfuse() {
 		msg "libfuse 已构建但缺头文件，补 ninja install"
 		ninja -C "$LIBFUSE_DIR/build" install
 	else
-	else
 		msg "meson setup -> $LIBFUSE_DIR/build（安装前缀 $LF_PREFIX）"
 		# android 模式：必须用 NDK clang 编 libfuse，否则 chroot 环境下默认
 		# cc 产出 glibc 版 .so，bionic 的 bindfs 链接会失败
