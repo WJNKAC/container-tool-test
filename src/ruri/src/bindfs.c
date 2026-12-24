@@ -200,13 +200,21 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	char *opts_str = NULL;
 	char *source = NULL;
 	char *first_sep = strstr(work, "::");
-	if (first_sep != NULL && bindfs_opts_valid(work)) {
-		// Only treat the first segment as options when it fully parses
-		// as known options; otherwise the whole spec is the source, so
-		// paths containing "::" cannot be smuggled in.
+	if (first_sep != NULL) {
+		// Tentatively split at the first "::" and validate ONLY the
+		// options segment; validating the whole spec here would always
+		// fail, because the last comma-token would contain "::source".
 		*first_sep = '\0';
-		opts_str = work;
-		source = first_sep + 2;
+		if (bindfs_opts_valid(work)) {
+			// Only treat the first segment as options when it fully
+			// parses as known options; otherwise the whole spec is
+			// the source, so paths containing "::" cannot be smuggled in.
+			opts_str = work;
+			source = first_sep + 2;
+		} else {
+			*first_sep = ':';
+			source = work;
+		}
 	} else {
 		source = work;
 	}
