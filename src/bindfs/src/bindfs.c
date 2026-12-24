@@ -3029,6 +3029,42 @@ int main(int argc, char *argv[])
     /* Remove/Ignore some special -o options */
     args = filter_special_opts(&args);
 
+    /* Strip leftover "--" end-of-options markers. Callers that pass "--"
+       (e.g. ruri, to protect source/target during our own option parsing)
+       leave it in args; fuse_opt preserves it and switches to positional
+       mode, so every option appended afterwards (including our own "-s")
+       would be rejected as a positional argument. Our own parsing is done
+       at this point, so the marker is no longer needed. */
+    for (int i = 1; i < args.argc; i++) {
+        if (args.argv[i] != NULL && strcmp(args.argv[i], "--") == 0) {
+            free(args.argv[i]);
+            memmove(&args.argv[i], &args.argv[i + 1],
+                    (args.argc - i - 1) * sizeof(char *));
+            args.argv[args.argc - 1] = NULL;
+            args.argc--;
+            i--;
+        }
+    }
+
+    /* fuse_opt treats every argument after the first positional as NONOPT,
+       so any option appended *after* the mountpoint (e.g. our own "-s",
+       "-oallow_other") is rejected with "fuse: invalid argument". Keep the
+       mountpoint as the LAST argument: move it to the end of args. */
+    for (int i = 1; i < args.argc; i++) {
+        if (args.argv[i] != NULL && strcmp(args.argv[i], settings.mntdest) == 0) {
+            if (i != args.argc - 1) {
+                char *mp = args.argv[i];
+                memmove(&args.argv[i], &args.argv[i + 1],
+                        (args.argc - i - 1) * sizeof(char *));
+                args.argv[args.argc - 1] = NULL;
+                args.argc--;
+                fuse_opt_add_arg(&args, mp); /* appends a copy at the end */
+                free(mp);
+            }
+            break;
+        }
+    }
+
     /* fuse_main will daemonize by fork()'ing. The signal handler will persist. */
     setup_signal_handling();
 
