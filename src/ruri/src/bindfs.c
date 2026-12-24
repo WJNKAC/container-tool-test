@@ -294,7 +294,7 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 			const char *val = opt + strlen("create-perms=");
 			bool ok = val[0] != '\0';
 			for (const char *p = val; ok && *p != '\0'; p++) {
-				ok = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '=' || *p == '.';
+				ok = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '=' || *p == '.' || *p == ':';
 			}
 			if (!ok) {
 				ruri_error("{red}Error: {base}Invalid BINDFS create-perms value: %s\n", val);
