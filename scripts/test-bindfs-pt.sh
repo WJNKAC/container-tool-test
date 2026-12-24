@@ -31,7 +31,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-[ -x "$BINDFS" ] || { echo "bindfs 未构建，先运行 scripts/build-bindfs-pt.sh host"; exit 1; }
+[ -x "$BINDFS" ] || { echo "bindfs 未构建，先运行 scripts/build-bindfs.sh host"; exit 1; }
 
 if [ ! -e /dev/fuse ]; then
 	echo "警告: /dev/fuse 不存在（沙箱/容器环境限制），跳过挂载与数据面用例；"

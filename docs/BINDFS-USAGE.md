@@ -109,7 +109,7 @@ CFLAGS="-DFUSE_USE_VERSION=34" ./configure && make
 
 ```sh
 NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
-  ./scripts/build-bindfs-pt.sh android
+  ./scripts/build-bindfs.sh android
 # 产物：src/bindfs/bindfs-pt-android（静态链接 libfuse3.a）
 ```
 

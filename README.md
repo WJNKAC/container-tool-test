@@ -45,7 +45,7 @@ backend/uid/gid 数值）。
 
 ```sh
 # 构建（host：补丁版 libfuse + bindfs + ruri；android：NDK 交叉编译）
-./scripts/build-bindfs-pt.sh host
+./scripts/build-bindfs.sh host
 
 # 测试（root 下可验证 v2 passthrough 数据面；非 root 自动跳过挂载用例）
 sudo ./scripts/test-bindfs-pt.sh

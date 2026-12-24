@@ -9,7 +9,7 @@
 ### 1.1 host（x86_64 Linux）
 
 ```sh
-../self-ruri/scripts/build-bindfs-pt.sh host
+../scripts/build-bindfs.sh host
 ```
 
 脚本自动完成：
@@ -39,7 +39,7 @@
 
 ```sh
 NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
-  ../self-ruri/scripts/build-bindfs-pt.sh android
+  ../scripts/build-bindfs.sh android
 ```
 
 要点（沿用 PASSTHROUGH.md 实测结论）：
@@ -138,4 +138,4 @@ make distclean
 - **v1-android（V1 capability）**：运行时必须链接补丁版 libfuse（静态链接的
   Android 构建不受影响；host 动态链接需 rpath 指向补丁版）。
 
-`scripts/build-bindfs-pt.sh host`（labs/scripts）走的是同一逻辑的自动化版本。
+`scripts/build-bindfs.sh host`（labs/scripts）走的是同一逻辑的自动化版本。

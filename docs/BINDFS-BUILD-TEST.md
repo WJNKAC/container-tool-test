@@ -10,7 +10,8 @@ bindfs 是**外部引入**的二进制（不链入 ruri，随包分发），文�
 
 | 路径 | 内容 |
 |---|---|
-| `scripts/build-bindfs-pt.sh` | 构建脚本（`ruri` 模式构建 ruri；`host/android` 模式连带构建 bindfs，见 bindfs 侧文档） |
+| `scripts/build-bindfs.sh` | bindfs 构建脚本（host/android，含补丁版 libfuse） |
+| `scripts/build-ruri.sh` | ruri 构建脚本（BINDFS:: 集成） |
 | `scripts/test-bindfs-pt.sh` | 测试脚本（解析逃逸负向用例 + argv 构造 + 清理检查；挂载/数据面用例见 bindfs 侧文档） |
 | `src/ruri/ruri` | 带 `BINDFS::` 集成的 ruri |
 | `src/ruri/src/bindfs.c` | 外置二进制发现 + `ruri_bindfs_mount()` |
@@ -25,7 +26,7 @@ bindfs 是**外部引入**的二进制（不链入 ruri，随包分发），文�
 ### 1.1 只构建 ruri
 
 ```sh
-./scripts/build-bindfs-pt.sh ruri
+./scripts/build-ruri.sh
 # 等价于：
 cd src/ruri && ./configure --disable-libseccomp && make -j$(nproc)
 ```
@@ -33,8 +34,8 @@ cd src/ruri && ./configure --disable-libseccomp && make -j$(nproc)
 ### 1.2 连带构建 bindfs
 
 ```sh
-./scripts/build-bindfs-pt.sh host     # 自动补丁版 libfuse + bindfs + ruri
-./scripts/build-bindfs-pt.sh android  # NDK_CLANG=... 交叉编译
+./scripts/build-bindfs.sh host     # 补丁版 libfuse + bindfs
+./scripts/build-bindfs.sh android  # NDK_CLANG=... 交叉编译
 ```
 
 bindfs 构建细节（libfuse 补丁、android26 API level、bionic 兼容）见
