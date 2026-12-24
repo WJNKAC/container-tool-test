@@ -33,6 +33,15 @@
  * It's used to mount disk devices, loop devices, and dir/files.
  * It also provides ruri_mkdirs() to create directories recursively.
  */
+/*
+ * Internal pseudo-flag (not a real mount(2) flag): requested by the
+ * "SUID:" source prefix. After the mount succeeds, we remount the
+ * target to clear the inherited per-mount MS_NOSUID flag (e.g. a
+ * bind of Android /data, which is mounted nosuid). The bit is
+ * stripped from mountflags before any mount(2) call, so it never
+ * reaches the kernel.
+ */
+#define RURI_MFLAG_SUID (1u << 30)
 // Return the same value as mkdir().
 int ruri_mkdirs(const char *_Nonnull dir, mode_t mode)
 {
@@ -97,7 +106,7 @@ char *ruri_cut_mount_flags(const char *_Nonnull source)
 	 *
 	 *
 	 */
-	char *flags[] = { "RDONLY:", "NOSUID:", "NODEV:", "NOEXEC:", "NODIRATIME:", "NOATIME:", "SYNCHRONOUS:", "DIRSYNC:", "MANDLOCK:", "RELATIME:", "SLAVE:", "SHARED:", "PRIVATE:", "UNBINDABLE:", "SILENT:", "POSIXACL:", "LAZYTIME:", "BIND:" };
+	char *flags[] = { "RDONLY:", "SUID:", "NOSUID:", "NODEV:", "NOEXEC:", "NODIRATIME:", "NOATIME:", "SYNCHRONOUS:", "DIRSYNC:", "MANDLOCK:", "RELATIME:", "SLAVE:", "SHARED:", "PRIVATE:", "UNBINDABLE:", "SILENT:", "POSIXACL:", "LAZYTIME:", "BIND:" };
 	char *ret = NULL;
 	while (true) {
 		for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
@@ -977,7 +986,11 @@ static const char *parse_mount_flags(const char *source, unsigned int *mountflag
 	 *
 	 */
 	while (true) {
-		if (strncmp(source, "RDONLY:", strlen("RDONLY:")) == 0) {
+		if (strncmp(source, "SUID:", strlen("SUID:")) == 0) {
+			// Pseudo-flag: remount to clear inherited MS_NOSUID.
+			*mountflag |= RURI_MFLAG_SUID;
+			source += strlen("SUID:");
+		} else if (strncmp(source, "RDONLY:", strlen("RDONLY:")) == 0) {
 			*mountflag |= MS_RDONLY;
 			source += strlen("RDONLY:");
 		} else if (strncmp(source, "NOSUID:", strlen("NOSUID:")) == 0) {
@@ -1057,6 +1070,13 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 	int ret = 0;
 	unsigned int mountflags_new = mountflags;
 	source = parse_mount_flags(source, &mountflags_new);
+	// Extract the SUID pseudo-flag and strip it: it must never be
+	// passed to mount(2) as part of the flags.
+	const bool want_suid = (mountflags_new & RURI_MFLAG_SUID) != 0;
+	mountflags_new &= ~RURI_MFLAG_SUID;
+	// Whether the mount produced by the branches below is a bind
+	// mount (bind-remount requires MS_BIND in the remount flags).
+	bool is_bind = false;
 	ruri_log("{base}Mounting {cyan}%s{base} to {cyan}%s{base} with flags {cyan}%d{base}\n", source, target, mountflags_new);
 	struct stat dev_stat;
 	// If source does not exist, try to parse as other type of source.
@@ -1065,6 +1085,7 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 	}
 	// Bind-mount dir.
 	if (S_ISDIR(dev_stat.st_mode)) {
+		is_bind = true;
 		ruri_log("{base}Bind-mounting {cyan}%s{base} to {cyan}%s{base}\n", source, target);
 		if (mk_mountpoint_dir(target) != 0) {
 			return -1;
@@ -1091,6 +1112,7 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 	else if (S_ISREG(dev_stat.st_mode)) {
 		// If the source is a bind mount, we need to handle it differently.
 		if (mountflags_new & MS_BIND) {
+			is_bind = true;
 			if (touch_mountpoint_file(target) != 0) {
 				return -1;
 			}
@@ -1099,7 +1121,7 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 			if (ret == 0 && ((mountflags_new & MS_RDONLY) != 0)) {
 				ret = mount(source, target, NULL, mountflags_new | MS_BIND | MS_REMOUNT, NULL);
 			}
-			return ret;
+			goto done;
 		}
 		// Image file.
 		if (mk_mountpoint_dir(target) != 0) {
@@ -1122,6 +1144,7 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 		free(loopfile);
 		// Common file.
 		if (ret != 0) {
+			is_bind = true;
 			if (touch_mountpoint_file(target) != 0) {
 				return -1;
 			}
@@ -1134,6 +1157,7 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 	}
 	// For char-device/FIFO/socket, we just bind-mount it.
 	else if (S_ISCHR(dev_stat.st_mode) || S_ISFIFO(dev_stat.st_mode) || S_ISSOCK(dev_stat.st_mode)) {
+		is_bind = true;
 		if (touch_mountpoint_file(target) != 0) {
 			return -1;
 		}
@@ -1147,6 +1171,20 @@ int ruri_trymount(const char *_Nonnull source, const char *_Nonnull target, unsi
 	else {
 		ruri_log("{red}Error: {base}Unsupported file type.\n");
 		ret = -1;
+	}
+done:
+	// "SUID:" requested: the new mount inherited the source mount's
+	// per-mount flags (e.g. /data is nosuid on Android). A remount
+	// rewrites the per-mount flags to exactly the requested set, so
+	// MS_NOSUID (not explicitly requested) gets cleared and suid
+	// binaries work under this mount.
+	if (ret == 0 && want_suid) {
+		unsigned int rf = (mountflags_new & ~(unsigned int)MS_BIND) | MS_REMOUNT;
+		if (is_bind) {
+			rf |= MS_BIND;
+		}
+		ruri_log("{base}Remounting {cyan}%s{base} to clear inherited nosuid flags\n", target);
+		ret = mount(NULL, target, NULL, rf, NULL);
 	}
 	return ret;
 }
