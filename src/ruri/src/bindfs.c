@@ -361,12 +361,18 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 		argv[argc++] = "--create-as-mounter";
 	}
 	if (create_user[0] != '\0') {
-		argv[argc++] = "--create-for-user";
-		argv[argc++] = create_user;
+		// bindfs's own parser only accepts the attached "=value" form
+		// (OPT_OFFSET2("--create-for-user=%s", ...)); passing the value
+		// as a separate argv element makes it fall through as a
+		// positional arg (the source directory).
+		char user_opt[80];
+		snprintf(user_opt, sizeof(user_opt), "--create-for-user=%s", create_user);
+		argv[argc++] = user_opt;
 	}
 	if (create_group[0] != '\0') {
-		argv[argc++] = "--create-for-group";
-		argv[argc++] = create_group;
+		char group_opt[80];
+		snprintf(group_opt, sizeof(group_opt), "--create-for-group=%s", create_group);
+		argv[argc++] = group_opt;
 	}
 	if (create_perms[0] != '\0') {
 		char perms_opt[160];
