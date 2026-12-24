@@ -15,6 +15,10 @@ bindfs 是**外部引入**的二进制（不链入 ruri，随包分发），文�
 | `src/ruri/ruri` | 带 `BINDFS::` 集成的 ruri |
 | `src/ruri/src/bindfs.c` | 外置二进制发现 + `ruri_bindfs_mount()` |
 | `docs/bindfs-passthrough-integration.md` | 集成设计与加固记录 |
+| `docs/BINDFS-USAGE.md` | 使用说明（挂载语法/示例/排错）与 bindfs 单独编译说明 |
+
+> 使用方法（`BINDFS::` 语法、选项表、设备端示例、常见报错排查）请直接看
+> `docs/BINDFS-USAGE.md`。
 
 ## 1. 构建
 
@@ -60,10 +64,12 @@ bindfs 构建细节（libfuse 补丁、android26 API level、bionic 兼容）见
 - source 原样存入 k2v3 config（零改动序列化），`ruri -U` 卸载无需感知 backend；
 - MS_RDONLY 透传为 bindfs `-o ro`。
 
-### 2.3 校验规则（commit 02eb209）
+### 2.3 校验规则（commit 02eb209 + f749190b）
 
-- options 段仅在**所有**逗号项均为已知选项时才被识别——含 `::` 的源路径
-  不会被误解析；
+- options 段仅在**所有**逗号项均为已知选项时才被识别——先在第一个 `::`
+  处临时断开、只校验选项段（f749190b 修复：原先拿整条 spec 校验，最后
+  一个逗号 token 会带上 `::source`，导致任何带 options 的挂载都解析失败），
+  含 `::` 的源路径不会被误解析；
 - source 必须为绝对路径（阻断 `-` 参数注入）；
 - bindfs argv 加 `--` getopt 终止符（双保险）；
 - backend 值白名单校验；uid/gid 必须纯数字；
