@@ -423,9 +423,13 @@ void ruri_run_unshare_container(struct RURI_CONTAINER *_Nonnull container)
 		} else {
 			setup_cgroup2(container->container_id);
 		}
+		ruri_warn_on_error(1, 0, !ruri_flag(disable_warnings), "{yellow}Warning: no live container found (.rurienv ns_pid invalid or stale), creating NEW namespaces - mounts (-m) will be re-created{clear}\\n");
 		unshare_pid = init_unshare_container(container);
 	} else {
 		container->first_init = false;
+		if (!ruri_flag(is_health_check)) {
+			ruri_warn_on_error(1, 0, !ruri_flag(disable_warnings), "{green}Info: joining existing container namespaces (ns_pid %d), mount state is inherited{clear}\\n", container->ns_pid);
+		}
 		if (!ruri_flag(systemd_init) && !ruri_flag(no_cgroup)) {
 			ruri_set_limit(container);
 		} else {
