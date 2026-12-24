@@ -165,7 +165,7 @@ static bool bindfs_opts_valid(const char *s)
 	}
 	for (char *opt = strtok(copy, ","); opt != NULL; opt = strtok(NULL, ",")) {
 		any = true;
-		if (strncmp(opt, "backend=", strlen("backend=")) != 0 && strncmp(opt, "uid=", strlen("uid=")) != 0 && strncmp(opt, "gid=", strlen("gid=")) != 0 && strcmp(opt, "other") != 0) {
+		if (strncmp(opt, "backend=", strlen("backend=")) != 0 && strncmp(opt, "uid=", strlen("uid=")) != 0 && strncmp(opt, "gid=", strlen("gid=")) != 0 && strncmp(opt, "create-user=", strlen("create-user=")) != 0 && strncmp(opt, "create-group=", strlen("create-group=")) != 0 && strncmp(opt, "create-perms=", strlen("create-perms=")) != 0 && strcmp(opt, "other") != 0 && strcmp(opt, "create-as-user") != 0 && strcmp(opt, "create-as-mounter") != 0) {
 			free(copy);
 			return false;
 		}
@@ -234,7 +234,12 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	char backend[64] = "auto";
 	char uid[64] = { '\0' };
 	char gid[64] = { '\0' };
+	char create_user[64] = { '\0' };
+	char create_group[64] = { '\0' };
+	char create_perms[128] = { '\0' };
 	bool allow_other = false;
+	bool create_as_user = false;
+	bool create_as_mounter = false;
 	if (opts_str != NULL) {
 		char *opt = strtok(opts_str, ",");
 		while (opt != NULL) {
@@ -263,9 +268,41 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 					return -1;
 				}
 				snprintf(gid, sizeof(gid), "%s", opt + strlen("gid="));
-			} else if (strcmp(opt, "other") == 0) {
-				allow_other = true;
-			} else {
+		} else if (strcmp(opt, "other") == 0) {
+			allow_other = true;
+		} else if (strcmp(opt, "create-as-user") == 0) {
+			create_as_user = true;
+		} else if (strcmp(opt, "create-as-mounter") == 0) {
+			create_as_mounter = true;
+		} else if (strncmp(opt, "create-user=", strlen("create-user=")) == 0) {
+			if (!bindfs_numeric(opt + strlen("create-user="))) {
+				ruri_error("{red}Error: {base}BINDFS create-user must be numeric: %s\n", opt);
+				free(work);
+				return -1;
+			}
+			snprintf(create_user, sizeof(create_user), "%s", opt + strlen("create-user="));
+		} else if (strncmp(opt, "create-group=", strlen("create-group=")) == 0) {
+			if (!bindfs_numeric(opt + strlen("create-group="))) {
+				ruri_error("{red}Error: {base}BINDFS create-group must be numeric: %s\n", opt);
+				free(work);
+				return -1;
+			}
+			snprintf(create_group, sizeof(create_group), "%s", opt + strlen("create-group="));
+		} else if (strncmp(opt, "create-perms=", strlen("create-perms=")) == 0) {
+			// Value charset whitelist: no commas (they would break the
+			// option-separator), no whitespace/quotes/shell metachars.
+			const char *val = opt + strlen("create-perms=");
+			bool ok = val[0] != '\0';
+			for (const char *p = val; ok && *p != '\0'; p++) {
+				ok = (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '=' || *p == '.';
+			}
+			if (!ok) {
+				ruri_error("{red}Error: {base}Invalid BINDFS create-perms value: %s\n", val);
+				free(work);
+				return -1;
+			}
+			snprintf(create_perms, sizeof(create_perms), "%s", val);
+		} else {
 				ruri_warning("{yellow}Warning: {base}Unknown BINDFS option: %s\n", opt);
 			}
 			opt = strtok(NULL, ",");
@@ -315,6 +352,26 @@ int ruri_bindfs_mount(const char *_Nonnull spec, const char *_Nonnull target, un
 	if ((mountflags & MS_RDONLY) != 0) {
 		argv[argc++] = "-o";
 		argv[argc++] = "ro";
+	}
+	// File-creation policy passthrough (options are pre-validated).
+	if (create_as_user) {
+		argv[argc++] = "--create-as-user";
+	}
+	if (create_as_mounter) {
+		argv[argc++] = "--create-as-mounter";
+	}
+	if (create_user[0] != '\0') {
+		argv[argc++] = "--create-for-user";
+		argv[argc++] = create_user;
+	}
+	if (create_group[0] != '\0') {
+		argv[argc++] = "--create-for-group";
+		argv[argc++] = create_group;
+	}
+	if (create_perms[0] != '\0') {
+		char perms_opt[160];
+		snprintf(perms_opt, sizeof(perms_opt), "--create-with-perms=%s", create_perms);
+		argv[argc++] = perms_opt;
 	}
 	// "--" terminates bindfs option parsing, so the source cannot inject
 	// bindfs arguments even if it starts with '-' (belt-and-braces on top

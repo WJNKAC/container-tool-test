@@ -73,7 +73,7 @@ bindfs 构建细节（libfuse 补丁、android26 API level、bionic 兼容）见
   含 `::` 的源路径不会被误解析；
 - source 必须为绝对路径（阻断 `-` 参数注入）；
 - bindfs argv 加 `--` getopt 终止符（双保险）；
-- backend 值白名单校验；uid/gid 必须纯数字；
+- backend 值白名单校验；uid/gid/create-user/create-group 必须纯数字；create-perms 值做字符集白名单（禁逗号/空白）；
 - bindfs **stderr 保留**（stdout 才重定向到 /dev/null）：显式 backend
   不被内核支持时的 `...disabling` 降级告警对用户可见。
 

@@ -19,6 +19,11 @@ ruri -m "BINDFS::<选项>::<source>" <容器内目标路径> <容器目录>
 | `uid=` | 纯数字 | bindfs 的 `--force-user` |
 | `gid=` | 纯数字 | bindfs 的 `--force-group` |
 | `other` | 标志位 | 允许其他用户访问（fuse `allow_other`） |
+| `create-as-user` | 标志位 | 新文件按调用者身份落盘（root 挂载时默认） |
+| `create-as-mounter` | 标志位 | 新文件按 bindfs 挂载进程身份落盘 |
+| `create-user=<n>` | 纯数字 | 落盘 uid 强制为 `<n>`（`--create-for-user`） |
+| `create-group=<n>` | 纯数字 | 落盘 gid 强制为 `<n>`，如 1023=media_rw（`--create-for-group`） |
+| `create-perms=<spec>` | 字符集限定的权限规则 | 新文件权限位（`--create-with-perms`）；**spec 不能含逗号**（选项段以逗号分隔），多规则需直接调 bindfs |
 
 约束（加固规则，commit 02eb209 + f749190b）：
 
@@ -59,7 +64,21 @@ sudo ./tool/bin/ruri -U ./rootfs   # 多轮 umount + 超时 lazy detach，无残
 findmnt | grep -i fuse             # 确认无 fuse.bindfs 残留
 ```
 
-### 2.2 主机（x86 Linux）
+### 2.2 视图权限 vs 落盘权限
+
+`uid=/gid=`（`--force-user/--force-group`）**只改挂载视图的显示**，不影响真实落盘。落盘身份由 create 请求决定：
+
+- root 挂载时 bindfs 默认 `--create-as-user`：按容器内调用者的 uid/gid 落盘；
+- group 常由底层父目录的 setgid 位继承（如 `/data/media/0` → media_rw）。
+
+控制落盘身份/权限：容器内以普通用户操作（`ruri -E 1000`）、`create-as-mounter`、`create-user=/create-group=/create-perms=`，例如：
+
+```sh
+# 容器内新文件统一落成 uid=1000、gid=1023(media_rw)
+-m "BINDFS::backend=auto,uid=1000,gid=1000,other,create-user=1000,create-group=1023::/data/media/0"
+```
+
+### 2.3 主机（x86 Linux）
 
 ```sh
 export RURI_BINDFS_BIN=$PWD/src/bindfs/src/bindfs
