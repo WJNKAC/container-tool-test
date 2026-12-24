@@ -1,0 +1,160 @@
+===== VARIANT: A: -m 源是不存在的目录 =====
+in ruri_convert_mountpoints_to_absolute() at src/mount.c line 218:
+Error: realpath() failed for source /nonexistent_dir_xyz
+
+  .^.   .^.
+  /⋀\_ﾉ_/⋀\
+ /ﾉｿﾉ\ﾉｿ丶メ
+ ﾙﾘﾘ >  x )ﾘ
+ﾉノ㇏  ^  ﾉﾉ
+      ⠁⠁
+RURI ERROR MESSAGE
+PROCESS: chroot container
+Note: for some configs, you might need to run `-U` to umount container before changing it.
+If you think something is wrong, please report at:
+[4mhttps://github.com/rurioss/ruri/issues
+[exited before 8s]
+trace_lines=20
+===== VARIANT: B: BINDFS 源不存在 =====
+in init_unshare_container() at src/unshare.c line 76: Warning: seems that time namespace is not supported on this device QwQ
+in ruri_bindfs_mount() at src/bindfs.c line 284:
+Error: BINDFS source does not exist: /nonexistent_dir_xyz
+
+  .^.   .^.
+  /⋀\_ﾉ_/⋀\
+ /ﾉｿﾉ\ﾉｿ丶メ
+ ﾙﾘﾘ >  x )ﾘ
+ﾉノ㇏  ^  ﾉﾉ
+      ⠁⠁
+RURI ERROR MESSAGE
+PROCESS: chroot container
+Note: for some configs, you might need to run `-U` to umount container before changing it.
+If you think something is wrong, please report at:
+[4mhttps://github.com/rurioss/ruri/issues
+[exited before 8s]
+trace_lines=11
+===== VARIANT: C: 目标 /mnt 换成深层不存在路径 =====
+in init_unshare_container() at src/unshare.c line 76: Warning: seems that time namespace is not supported on this device QwQ
+in_container
+[HANG?] ruri still alive pid=29934 wchan=do_wait
+[after INT] alive=no
+trace_lines=5332
+===== VARIANT: D: 容器目录是普通文件 =====
+in is_container_dir() at src/ruri.c line 283: Error: container directory is not a directory QwQ
+ruri 3.9.5
+
+Lightweight, User-friendly Linux-container Implementation
+
+Usage:
+  ruri [OPTIONS]...
+  ruri [ARGS]... [CONTAINER_DIRECTORY]... [COMMAND [ARGS]...]
+
+OPTIONS:
+  -v, --version ...............................: Show version info
+  -V, --version-code ..........................: Show version code
+  -h, --help ..................................: Show help
+  -H, --show-examples .........................: Show command line examples
+  -U, --umount [container_dir/config] .........: Unmount a container
+  -P, --ps [container_dir/config] .............: Show process status of the container (*1)
+      --stat [pid_file] .......................: Show the stat of a container
+      --freeze [container_dir/config] ........: Freeze (pause) a container via cgroup (*1)
+      --thaw [container_dir/config] ..........: Thaw (resume) a frozen container (*1)
+  -C, --correct-config [config]................: Correct a container config
+
+ARGS:
+  -D, --dump-config ...........................: Dump the config
+  -o, --output [config] .......................: Set output file for the `-D` option
+  -c, --config [config] [args] [COMMAND [ARGS]]: Use config file
+  -a, --arch [arch] ...........................: Simulate architecture via binfmt_misc/QEMU (*2)
+  -q, --qemu-path [path] ......................: Specify the path of QEMU
+  -u, --unshare ...............................: Enable unshare feature
+  -n, --no-new-privs ..........................: Set NO_NEW_PRIVS flag
+  -N, --no-rurienv ............................: Do not use .rurienv file
+  -s, --enable-seccomp ........................: Enable built-in Seccomp profile
+      --enable-seccomp-whitelist ..............: Enable built-in whitelist Seccomp profile
+  -p, --privileged ............................: Run privileged container
+  -k, --cap-add [cap] .........................: Add the specified capability (*3)
+  -d, --cap-drop [cap] ........................: Drop the specified capability
+  -e, --env [env] [value] .....................: Set environment variable to its value (*4)
+  -m, --mount [dir/dev/img/file] [target] .....: Mount dir/block-device/image/file to target (*5)
+  -M, --ro-mount [dir/dev/img/file] [target] ..: Mount dir/block-device/image/file as read-only
+  -S, --host-runtime ..........................: Bind-mount /dev/, /sys/, and /proc/ from host
+  -R, --read-only .............................: Mount / as read-only
+  -l, --limit [limit=lin] .....................: Set cgroup limit (cpuset/memory/cpupercent/pids/io) (*6)
+  -w, --no-warnings ...........................: Disable warnings
+  -j, --just-chroot ...........................: Just chroot, do not create the runtime dirs
+  -W, --work-dir [dir] ........................: Set the working directory in container
+  -A, --unmask-dirs ...........................: Unmask dirs in /proc and /sys
+  -E, --user [user/uid] .......................: Set the user to run the command in the container (*7)
+  -t, --hostname [hostname] ...................: Set the hostname of the container (*8)
+  -x, --no-network ............................: Disable network (*9)
+  -K, --use-kvm ...............................: Enable /dev/kvm for container
+  -I, --char-dev [device] [major] [minor] .....: Add a character device to container (*10)
+  -i, --hidepid [1/2] .........................: Hidepid for /proc
+  -T, --timens-offset [monotonic] [realtime]...: Set time offset for timens (*11)
+  -b, --background ............................: Fork to background
+  -L, --logfile [file] ........................: Set log file for -b option
+  -X, --deny-syscall [syscall] ................: Deny syscall, use seccomp
+  -J, --join-ns [NS_PID] ......................: Join namespace using ns_pid (*12)
+  -O, --oom-score-adj [score] .................: Set oom_score_adj for container (*13)
+  -Q, --mask-path [path] ......................: Mask a path in the container
+  -y, --systemd ...............................: Run container with systemd support(*14)
+      --even-unstable .........................: You need this to enable systemd support.
+  -z, --enable-tty-signals ............in parse_args() at src/ruri.c line 1473:
+Error: unknown option `rootfs.tar.xz`
+Note that only existing directory can be detected as CONTAINER_DIR
+
+  .^.   .^.
+  /⋀\_ﾉ_/⋀\
+ /ﾉｿﾉ\ﾉｿ丶メ
+ ﾙﾘﾘ >  x )ﾘ
+ﾉノ㇏  ^  ﾉﾉ
+      ⠁⠁
+RURI ERROR MESSAGE
+PROCESS: chroot container
+Note: for some configs, you might need to run `-U` to umount container before changing it.
+If you think something is wrong, please report at:
+[4mhttps://github.com/rurioss/ruri/issues
+........: Enable TTY signals in the container (*15)
+  -g, --skip-setgroups ........................: Skip setgroups() call
+      --strict-mode ...........................: Force panic on error, for better security
+      --pid-file [file] .......................: Write the PID of the container to the specified file
+      --auto-umount ...........................: Automatically umount the container when it exits
+      --umount-on-panic .......................: Automatically umount the container only when it panics
+      --health-check ..........................: Run as health check process in the container
+      --timeout [seconds] .....................: Automatically kill the process after the specified time
+      --fork-as-init ..........................: Make ruri fork as init process before exec() in container
+      --set-flag [flag] .......................: Set a feature flag (*16)
+
+Note:
+(*1)  : Will not work for unshare containers without PID ns support
+(*2)  : The `-a` option also requires `-q` to be set
+(*3)  : cap can be either a value or name (e.g., cap_chown == 0)
+(*4)  : Will not work if [COMMAND [ARGS]...] is like `/bin/su -`
+(*5)  : You can use `-m/-M [source] /` to mount another source as root
+(*6)  : Each `-l` option can only set one of the cpuset/memory/cpupercent/pids/io_device/io_rbps/io_wbps limits
+        for example: `ruri -l memory=1M -l cpupercent=60 -l cpuset=1 /test`
+(*7)  : If you use a username, please make sure it's in /etc/passwd in the container
+(*8)  : This option is only for unshare containers
+(*9)  : This option needs net ns, and will enable unshare feature by default
+(*10) : For example, `-I kvm 10 232` or `-I dri/card0 226 0`. If major is set to 0, ruri will auto-detect the major and minor number from the host
+(*11) : This feature might not work. The value is in seconds. This feature will auto-enable unshare
+(*12) : This can only be used when the `-N` option is enabled
+(*13) : The value is in the range of -1000 to 1000, but setting a negative value might cause security issues
+(*14) : This enables systemd support, mounting /run and /tmp as tmpfs, and setting up cgroup v2.
+(*15) : ruri will ignore SIGTTIN and SIGTTOU by default, enable this option to allow TTY signals in the container
+(*16) : Fully experimental feature, set it only if you know what you are doing
+
+Note:
+BSD style usage is partially supported now. For example, you can use `-pW /root`, but `-W/root` is not allowed.
+
+[exited before 8s]
+trace_lines=993
+===== VARIANT: E: rootfs 存在但不传命令(交互式后台) =====
+in init_unshare_container() at src/unshare.c line 76: Warning: seems that time namespace is not supported on this device QwQ
+[exited before 8s]
+trace_lines=198
+15
+--- ps residual ---
+[41002.874751] (3)[29821:sh]WB_MARK_BADROOTFS_BEGIN
+[41009.147405] (1)[29821:sh]WB_MARK_BADROOTFS_END

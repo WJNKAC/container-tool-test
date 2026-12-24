@@ -1,0 +1,255 @@
+diff --git a/src/4.14.186/block/blk-core.c b/src/4.14.186/block/blk-core.c
+index 516e8c0a2..b92251725 100755
+--- a/src/4.14.186/block/blk-core.c
++++ b/src/4.14.186/block/blk-core.c
+@@ -36,6 +36,9 @@
+ #include <linux/debugfs.h>
+ #include <linux/psi.h>
+ #include <linux/blk-crypto.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/sched/clock.h>
+ 
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/block.h>
+@@ -58,6 +61,145 @@ struct dentry *blk_debugfs_root;
+ #endif /*OPLUS_FEATURE_IOMONITOR*/
+ 
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_bio_remap);
++
++/* WB forensic write tracing, v2 (in-memory ring, no ratelimit):
++ *   echo 1 > /sys/module/kernel/parameters/wb_blktrace  # enable recording
++ *   cat /proc/wb_blktrace                               # dump ring buffer
++ *   echo 0 > /proc/wb_blktrace                          # clear ring buffer
++ */
++int wb_blktrace;
++core_param(wb_blktrace, wb_blktrace, int, 0644);
++EXPORT_SYMBOL(wb_blktrace);
++
++#define WB_TRACE_DEPTH 32768
++#define WB_LAYER_BLK 1
++#define WB_LAYER_F2FS 2
++#define WB_LAYER_UFS 3
++
++struct wb_trace_event {
++	u64 ts;
++	u64 sector;
++	u64 aux64;
++	u32 len;
++	u32 a1;
++	u32 a2;
++	u32 a3;
++	u32 pid;
++	u8 layer;
++	u8 op;
++	u8 pad[2];
++	char comm[TASK_COMM_LEN];
++};
++
++static struct wb_trace_event wb_trace_buf[WB_TRACE_DEPTH];
++static u32 wb_trace_head;
++static DEFINE_SPINLOCK(wb_trace_lock);
++
++void wb_trace_record(u8 layer, u8 op, u64 sector, u32 len,
++		     u32 a1, u32 a2, u64 aux64, u32 a3)
++{
++	struct wb_trace_event *e;
++	unsigned long flags;
++
++	spin_lock_irqsave(&wb_trace_lock, flags);
++	e = &wb_trace_buf[wb_trace_head & (WB_TRACE_DEPTH - 1)];
++	wb_trace_head++;
++	e->ts = local_clock();
++	e->sector = sector;
++	e->len = len;
++	e->a1 = a1;
++	e->a2 = a2;
++	e->aux64 = aux64;
++	e->a3 = a3;
++	e->pid = current->pid;
++	e->layer = layer;
++	e->op = op;
++	memcpy(e->comm, current->comm, TASK_COMM_LEN);
++	e->comm[TASK_COMM_LEN - 1] = '\0';
++	spin_unlock_irqrestore(&wb_trace_lock, flags);
++}
++EXPORT_SYMBOL_GPL(wb_trace_record);
++
++static int wb_trace_show(struct seq_file *m, void *v)
++{
++	unsigned long flags;
++	u32 head, start, i;
++
++	spin_lock_irqsave(&wb_trace_lock, flags);
++	head = wb_trace_head;
++	spin_unlock_irqrestore(&wb_trace_lock, flags);
++	start = head > WB_TRACE_DEPTH ? head - WB_TRACE_DEPTH : 0;
++	seq_printf(m, "# wb_blktrace depth=%u head=%u start=%u\n",
++		   WB_TRACE_DEPTH, head, start);
++
++	for (i = start; i != head; i++) {
++		struct wb_trace_event e;
++
++		spin_lock_irqsave(&wb_trace_lock, flags);
++		e = wb_trace_buf[i & (WB_TRACE_DEPTH - 1)];
++		spin_unlock_irqrestore(&wb_trace_lock, flags);
++
++		switch (e.layer) {
++		case WB_LAYER_BLK:
++			seq_printf(m,
++				"%llu BLK %s(%u) sector=%llu len=%u op=%u dev=%u:%u flags=0x%x\n",
++				(unsigned long long)e.ts, e.comm, e.pid,
++				(unsigned long long)e.sector, e.len, e.op,
++				e.a1 >> 16, e.a1 & 0xffff, e.a3);
++			break;
++		case WB_LAYER_F2FS:
++			seq_printf(m,
++				"%llu F2FS %s(%u) ino=%u blkaddr=%u sector=%llu len=%u op=%u page=%llu enc=%u\n",
++				(unsigned long long)e.ts, e.comm, e.pid,
++				e.a1, e.a2, (unsigned long long)e.sector,
++				e.len, e.op, (unsigned long long)e.aux64, e.a3);
++			break;
++		case WB_LAYER_UFS:
++			seq_printf(m,
++				"%llu UFS %s(%u) lba=%llu len=%u cmd=0x%02x tag=%u lun=%u\n",
++				(unsigned long long)e.ts, e.comm, e.pid,
++				(unsigned long long)e.sector, e.len, e.op,
++				e.a1, e.a2);
++			break;
++		default:
++			break;
++		}
++	}
++	return 0;
++}
++
++static int wb_trace_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, wb_trace_show, NULL);
++}
++
++static ssize_t wb_trace_write(struct file *file, const char __user *buf,
++			      size_t count, loff_t *ppos)
++{
++	unsigned long flags;
++
++	spin_lock_irqsave(&wb_trace_lock, flags);
++	wb_trace_head = 0;
++	spin_unlock_irqrestore(&wb_trace_lock, flags);
++	return count;
++}
++
++static const struct file_operations wb_trace_fops = {
++	.owner = THIS_MODULE,
++	.open = wb_trace_open,
++	.read = seq_read,
++	.write = wb_trace_write,
++	.llseek = seq_lseek,
++	.release = single_release,
++};
++
++static int __init wb_trace_proc_init(void)
++{
++	if (!proc_create("wb_blktrace", 0644, NULL, &wb_trace_fops))
++		pr_warn("wb_blktrace: failed to create /proc/wb_blktrace\n");
++	return 0;
++}
++late_initcall(wb_trace_proc_init);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_rq_remap);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_bio_complete);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_split);
+@@ -2204,6 +2346,15 @@ blk_qc_t generic_make_request(struct bio *bio)
+ 	if (!generic_make_request_checks(bio))
+ 		goto out;
+ 
++	if (unlikely(wb_blktrace) && op_is_write(bio_op(bio)) && bio->bi_disk) {
++		dev_t dev = bio_dev(bio);
++
++		wb_trace_record(WB_LAYER_BLK, (u8)bio_op(bio),
++				(u64)bio->bi_iter.bi_sector, bio_sectors(bio),
++				((u32)MAJOR(dev) << 16) | (u32)MINOR(dev),
++				0, 0, bio->bi_opf);
++	}
++
+ 	/*
+ 	 * We only want one ->make_request_fn to be active at a time, else
+ 	 * stack usage with stacked devices could be a problem.  So use
+diff --git a/src/4.14.186/drivers/scsi/ufs/ufshcd.c b/src/4.14.186/drivers/scsi/ufs/ufshcd.c
+index d9ee49671..83531762e 100755
+--- a/src/4.14.186/drivers/scsi/ufs/ufshcd.c
++++ b/src/4.14.186/drivers/scsi/ufs/ufshcd.c
+@@ -2829,6 +2829,10 @@ static inline u16 ufshcd_upiu_wlun_to_scsi_wlun(u8 upiu_wlun_id)
+  *
+  * Returns 0 for success, non-zero in case of failure
+  */
++extern int wb_blktrace;
++extern void wb_trace_record(u8 layer, u8 op, u64 sector, u32 len,
++			    u32 a1, u32 a2, u64 aux64, u32 a3);
++
+ static int ufshcd_queuecommand(struct Scsi_Host *host, struct scsi_cmnd *cmd)
+ {
+ 	struct ufshcd_lrb *lrbp;
+@@ -2865,6 +2869,16 @@ static int ufshcd_queuecommand(struct Scsi_Host *host, struct scsi_cmnd *cmd)
+ 		return 0;
+ 	}
+ 
++	if (unlikely(wb_blktrace) && cmd->request &&
++	    (cmd->cmnd[0] == WRITE_6 || cmd->cmnd[0] == WRITE_10 ||
++	     cmd->cmnd[0] == WRITE_12 || cmd->cmnd[0] == WRITE_16)) {
++		wb_trace_record(3, cmd->cmnd[0],
++				(u64)blk_rq_pos(cmd->request),
++				blk_rq_sectors(cmd->request),
++				(u32)cmd->request->tag, cmd->device->lun,
++				0, 0);
++	}
++
+ 	tag = cmd->request->tag;
+ 	if (!ufshcd_valid_tag(hba, tag)) {
+ 		dev_err(hba->dev,
+diff --git a/src/4.14.186/fs/f2fs/data.c b/src/4.14.186/fs/f2fs/data.c
+index 14e8881fe..e29604779 100644
+--- a/src/4.14.186/fs/f2fs/data.c
++++ b/src/4.14.186/fs/f2fs/data.c
+@@ -734,6 +734,10 @@ void f2fs_flush_merged_writes(struct f2fs_sb_info *sbi)
+  * Fill the locked page with data located in the block address.
+  * A caller needs to unlock the page on failure.
+  */
++extern int wb_blktrace;
++extern void wb_trace_record(u8 layer, u8 op, u64 sector, u32 len,
++			    u32 a1, u32 a2, u64 aux64, u32 a3);
++
+ int f2fs_submit_page_bio(struct f2fs_io_info *fio)
+ {
+ 	struct bio *bio;
+@@ -749,6 +753,15 @@ int f2fs_submit_page_bio(struct f2fs_io_info *fio)
+ 	f2fs_trace_ios(fio, 0);
+ 
+ 	/* Allocate a new bio */
++
++	if (unlikely(wb_blktrace) && op_is_write(fio->op)) {
++		wb_trace_record(2, (u8)fio->op,
++				(u64)fio->new_blkaddr << (PAGE_SHIFT - 9),
++				PAGE_SIZE >> 9, (u32)fio->ino,
++				(u32)fio->new_blkaddr,
++				fio->page ? (u64)fio->page->index : ~0ULL,
++				fio->encrypted ? 1 : 0);
++	}
+ 	bio = __bio_alloc(fio, 1);
+ 
+ 	f2fs_set_bio_crypt_ctx(bio, fio->page->mapping->host,
+@@ -1003,6 +1016,15 @@ next:
+ 
+ 	verify_fio_blkaddr(fio);
+ 
++	if (unlikely(wb_blktrace) && op_is_write(fio->op)) {
++		wb_trace_record(2, (u8)fio->op,
++				(u64)fio->new_blkaddr << (PAGE_SHIFT - 9),
++				PAGE_SIZE >> 9, (u32)fio->ino,
++				(u32)fio->new_blkaddr,
++				fio->page ? (u64)fio->page->index : ~0ULL,
++				fio->encrypted ? 1 : 0);
++	}
++
+ 	if (fio->encrypted_page)
+ 		bio_page = fio->encrypted_page;
+ 	else if (fio->compressed_page)

@@ -1,0 +1,209 @@
+# wb_blktrace depth=32768 head=208 start=0
+2080998612115 F2FS kworker/u16:2(10054) ino=180070 blkaddr=293030 sector=2344240 len=8 op=1 page=0 enc=0
+2080998684730 BLK kworker/u16:2(10054) sector=24642864 len=8 op=1 dev=8:32 flags=0x400001
+2080999502807 F2FS kworker/u16:2(10054) ino=180052 blkaddr=293031 sector=2344248 len=8 op=1 page=0 enc=0
+2080999528653 BLK kworker/u16:2(10054) sector=24642872 len=8 op=1 dev=8:32 flags=0x400001
+2081010655422 UFS kworker/1:1(74) lba=24642864 len=8 cmd=0x2a tag=0 lun=2
+2081010734192 UFS kworker/1:1(74) lba=24642872 len=8 cmd=0x2a tag=1 lun=2
+2087113234591 BLK kworker/u16:3(318) sector=24642872 len=8 op=1 dev=8:32 flags=0x1
+2087115122514 F2FS kworker/u16:3(318) ino=104 blkaddr=293032 sector=2344256 len=8 op=1 page=1 enc=0
+2087115174283 BLK kworker/u16:3(318) sector=24642880 len=8 op=1 dev=8:32 flags=0x801
+2087115232437 F2FS kworker/u16:3(318) ino=405057 blkaddr=293033 sector=2344264 len=8 op=1 page=0 enc=0
+2087115237591 BLK kworker/u16:3(318) sector=24642888 len=8 op=1 dev=8:32 flags=0x801
+2087115364129 F2FS kworker/u16:3(318) ino=104 blkaddr=224376 sector=1795008 len=8 op=1 page=104 enc=0
+2087115386899 F2FS kworker/u16:3(318) ino=4550 blkaddr=224377 sector=1795016 len=8 op=1 page=4550 enc=0
+2087115410822 F2FS kworker/u16:3(318) ino=180068 blkaddr=224378 sector=1795024 len=8 op=1 page=180068 enc=0
+2087115424975 F2FS kworker/u16:3(318) ino=368474 blkaddr=224379 sector=1795032 len=8 op=1 page=368474 enc=0
+2087115436745 F2FS kworker/u16:3(318) ino=405057 blkaddr=224380 sector=1795040 len=8 op=1 page=405057 enc=0
+2087115453899 F2FS kworker/u16:3(318) ino=4 blkaddr=446099 sector=3568792 len=8 op=1 page=4 enc=0
+2087115463206 F2FS kworker/u16:3(318) ino=5 blkaddr=446100 sector=3568800 len=8 op=1 page=5 enc=0
+2087115470899 F2FS kworker/u16:3(318) ino=7521 blkaddr=446101 sector=3568808 len=8 op=1 page=7521 enc=0
+2087115480360 F2FS kworker/u16:3(318) ino=7546 blkaddr=446102 sector=3568816 len=8 op=1 page=7546 enc=0
+2087115487745 F2FS kworker/u16:3(318) ino=8017 blkaddr=446103 sector=3568824 len=8 op=1 page=8017 enc=0
+2087115495437 F2FS kworker/u16:3(318) ino=8020 blkaddr=446104 sector=3568832 len=8 op=1 page=8020 enc=0
+2087115502591 F2FS kworker/u16:3(318) ino=8095 blkaddr=446105 sector=3568840 len=8 op=1 page=8095 enc=0
+2087115511206 F2FS kworker/u16:3(318) ino=8500 blkaddr=446106 sector=3568848 len=8 op=1 page=8500 enc=0
+2087115519514 F2FS kworker/u16:3(318) ino=9905 blkaddr=446107 sector=3568856 len=8 op=1 page=9905 enc=0
+2087115527437 F2FS kworker/u16:3(318) ino=12142 blkaddr=446108 sector=3568864 len=8 op=1 page=12142 enc=0
+2087115534514 F2FS kworker/u16:3(318) ino=12143 blkaddr=446109 sector=3568872 len=8 op=1 page=12143 enc=0
+2087115544745 F2FS kworker/u16:3(318) ino=21600 blkaddr=446110 sector=3568880 len=8 op=1 page=21600 enc=0
+2087115553052 F2FS kworker/u16:3(318) ino=21702 blkaddr=446111 sector=3568888 len=8 op=1 page=21702 enc=0
+2087115561283 F2FS kworker/u16:3(318) ino=49156 blkaddr=446112 sector=3568896 len=8 op=1 page=49156 enc=0
+2087115571437 F2FS kworker/u16:3(318) ino=49157 blkaddr=446113 sector=3568904 len=8 op=1 page=49157 enc=0
+2087115579129 F2FS kworker/u16:3(318) ino=50665 blkaddr=446114 sector=3568912 len=8 op=1 page=50665 enc=0
+2087115586514 F2FS kworker/u16:3(318) ino=50744 blkaddr=446115 sector=3568920 len=8 op=1 page=50744 enc=0
+2087115594899 F2FS kworker/u16:3(318) ino=53333 blkaddr=446116 sector=3568928 len=8 op=1 page=53333 enc=0
+2087115602283 F2FS kworker/u16:3(318) ino=53572 blkaddr=446117 sector=3568936 len=8 op=1 page=53572 enc=0
+2087115609899 F2FS kworker/u16:3(318) ino=53607 blkaddr=446118 sector=3568944 len=8 op=1 page=53607 enc=0
+2087115616668 F2FS kworker/u16:3(318) ino=53630 blkaddr=446119 sector=3568952 len=8 op=1 page=53630 enc=0
+2087115623745 F2FS kworker/u16:3(318) ino=53632 blkaddr=446120 sector=3568960 len=8 op=1 page=53632 enc=0
+2087115630822 F2FS kworker/u16:3(318) ino=53682 blkaddr=446121 sector=3568968 len=8 op=1 page=53682 enc=0
+2087115639514 F2FS kworker/u16:3(318) ino=53730 blkaddr=446122 sector=3568976 len=8 op=1 page=53730 enc=0
+2087115647129 F2FS kworker/u16:3(318) ino=53840 blkaddr=446123 sector=3568984 len=8 op=1 page=53840 enc=0
+2087115653668 F2FS kworker/u16:3(318) ino=53843 blkaddr=446124 sector=3568992 len=8 op=1 page=53843 enc=0
+2087115661360 F2FS kworker/u16:3(318) ino=53949 blkaddr=446125 sector=3569000 len=8 op=1 page=53949 enc=0
+2087115668360 F2FS kworker/u16:3(318) ino=53983 blkaddr=446126 sector=3569008 len=8 op=1 page=53983 enc=0
+2087115677591 F2FS kworker/u16:3(318) ino=54054 blkaddr=446127 sector=3569016 len=8 op=1 page=54054 enc=0
+2087115685591 F2FS kworker/u16:3(318) ino=54138 blkaddr=446128 sector=3569024 len=8 op=1 page=54138 enc=0
+2087115691822 F2FS kworker/u16:3(318) ino=54139 blkaddr=446129 sector=3569032 len=8 op=1 page=54139 enc=0
+2087115700437 F2FS kworker/u16:3(318) ino=54235 blkaddr=446130 sector=3569040 len=8 op=1 page=54235 enc=0
+2087115707822 F2FS kworker/u16:3(318) ino=54454 blkaddr=446131 sector=3569048 len=8 op=1 page=54454 enc=0
+2087115715129 F2FS kworker/u16:3(318) ino=54464 blkaddr=446132 sector=3569056 len=8 op=1 page=54464 enc=0
+2087115722514 F2FS kworker/u16:3(318) ino=57733 blkaddr=446133 sector=3569064 len=8 op=1 page=57733 enc=0
+2087115730514 F2FS kworker/u16:3(318) ino=69979 blkaddr=446134 sector=3569072 len=8 op=1 page=69979 enc=0
+2087115739206 F2FS kworker/u16:3(318) ino=69980 blkaddr=446135 sector=3569080 len=8 op=1 page=69980 enc=0
+2087115746514 F2FS kworker/u16:3(318) ino=69983 blkaddr=446136 sector=3569088 len=8 op=1 page=69983 enc=0
+2087115752975 F2FS kworker/u16:3(318) ino=69984 blkaddr=446137 sector=3569096 len=8 op=1 page=69984 enc=0
+2087115760360 F2FS kworker/u16:3(318) ino=70197 blkaddr=446138 sector=3569104 len=8 op=1 page=70197 enc=0
+2087115768360 F2FS kworker/u16:3(318) ino=70207 blkaddr=446139 sector=3569112 len=8 op=1 page=70207 enc=0
+2087115778283 F2FS kworker/u16:3(318) ino=174493 blkaddr=446140 sector=3569120 len=8 op=1 page=174493 enc=0
+2087115790591 F2FS kworker/u16:3(318) ino=176646 blkaddr=446141 sector=3569128 len=8 op=1 page=176646 enc=0
+2087115798899 F2FS kworker/u16:3(318) ino=176696 blkaddr=446142 sector=3569136 len=8 op=1 page=176696 enc=0
+2087115807822 F2FS kworker/u16:3(318) ino=177914 blkaddr=446143 sector=3569144 len=8 op=1 page=177914 enc=0
+2087115816668 F2FS kworker/u16:3(318) ino=179361 blkaddr=446144 sector=3569152 len=8 op=1 page=179361 enc=0
+2087115824668 F2FS kworker/u16:3(318) ino=179672 blkaddr=446145 sector=3569160 len=8 op=1 page=179672 enc=0
+2087115831206 F2FS kworker/u16:3(318) ino=179711 blkaddr=446146 sector=3569168 len=8 op=1 page=179711 enc=0
+2087115838206 F2FS kworker/u16:3(318) ino=179755 blkaddr=446147 sector=3569176 len=8 op=1 page=179755 enc=0
+2087115845668 F2FS kworker/u16:3(318) ino=179829 blkaddr=446148 sector=3569184 len=8 op=1 page=179829 enc=0
+2087115853360 F2FS kworker/u16:3(318) ino=180051 blkaddr=446149 sector=3569192 len=8 op=1 page=180051 enc=0
+2087115860052 F2FS kworker/u16:3(318) ino=180052 blkaddr=446150 sector=3569200 len=8 op=1 page=180052 enc=0
+2087115866206 F2FS kworker/u16:3(318) ino=180070 blkaddr=446151 sector=3569208 len=8 op=1 page=180070 enc=0
+2087115873975 F2FS kworker/u16:3(318) ino=180071 blkaddr=446152 sector=3569216 len=8 op=1 page=180071 enc=0
+2087115880129 F2FS kworker/u16:3(318) ino=180072 blkaddr=446153 sector=3569224 len=8 op=1 page=180072 enc=0
+2087115888437 F2FS kworker/u16:3(318) ino=207695 blkaddr=446154 sector=3569232 len=8 op=1 page=207695 enc=0
+2087115901591 F2FS kworker/u16:3(318) ino=212090 blkaddr=446155 sector=3569240 len=8 op=1 page=212090 enc=0
+2087115910283 F2FS kworker/u16:3(318) ino=215382 blkaddr=446156 sector=3569248 len=8 op=1 page=215382 enc=0
+2087115920052 F2FS kworker/u16:3(318) ino=278134 blkaddr=446157 sector=3569256 len=8 op=1 page=278134 enc=0
+2087115928360 BLK kworker/u16:3(318) sector=24093632 len=40 op=1 dev=8:32 flags=0x801
+2087115946206 BLK kworker/u16:3(318) sector=25867416 len=472 op=1 dev=8:32 flags=0x801
+2087116810514 UFS kworker/2:1(75) lba=24642872 len=8 cmd=0x2a tag=0 lun=2
+2087116869283 UFS kworker/2:1(75) lba=24642880 len=16 cmd=0x2a tag=1 lun=2
+2087116982206 UFS swapper/0(0) lba=25867416 len=472 cmd=0x2a tag=0 lun=2
+2087116988975 UFS kworker/2:1(75) lba=24093632 len=40 cmd=0x2a tag=1 lun=2
+2087118795129 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087120693899 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087120822514 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087120902283 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087120984976 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087121190206 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087121282899 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087121381360 BLK sync(10592) sector=0 len=0 op=1 dev=8:32 flags=0x40801
+2087121633976 F2FS sync(10592) ino=4 blkaddr=293034 sector=2344272 len=8 op=1 page=1 enc=0
+2087121662514 F2FS sync(10592) ino=4 blkaddr=293035 sector=2344280 len=8 op=1 page=2 enc=0
+2087121670899 F2FS sync(10592) ino=4 blkaddr=293036 sector=2344288 len=8 op=1 page=5 enc=0
+2087121678591 BLK sync(10592) sector=24642896 len=24 op=1 dev=8:32 flags=0x801
+2087121759745 UFS sync(10592) lba=24642896 len=24 cmd=0x2a tag=0 lun=2
+2087121807129 F2FS sync(10592) ino=5 blkaddr=293037 sector=2344296 len=8 op=1 page=1 enc=0
+2087121820360 F2FS sync(10592) ino=5 blkaddr=293038 sector=2344304 len=8 op=1 page=2 enc=0
+2087121828129 F2FS sync(10592) ino=5 blkaddr=293039 sector=2344312 len=8 op=1 page=6 enc=0
+2087121832668 BLK sync(10592) sector=24642920 len=24 op=1 dev=8:32 flags=0x801
+2087121879822 UFS sync(10592) lba=24642920 len=24 cmd=0x2a tag=0 lun=2
+2087121927437 F2FS sync(10592) ino=4 blkaddr=446158 sector=3569264 len=8 op=1 page=4 enc=0
+2087122017591 F2FS sync(10592) ino=5 blkaddr=446159 sector=3569272 len=8 op=1 page=5 enc=0
+2087122025668 BLK sync(10592) sector=25867888 len=16 op=1 dev=8:32 flags=0x801
+2087122045591 UFS sync(10592) lba=25867888 len=16 cmd=0x2a tag=0 lun=2
+2087122776052 F2FS sync(10592) ino=0 blkaddr=1539 sector=12312 len=8 op=1 page=1539 enc=0
+2087122783745 F2FS sync(10592) ino=0 blkaddr=1540 sector=12320 len=8 op=1 page=1540 enc=0
+2087122785976 F2FS sync(10592) ino=0 blkaddr=1541 sector=12328 len=8 op=1 page=1541 enc=0
+2087122787822 F2FS sync(10592) ino=0 blkaddr=1544 sector=12352 len=8 op=1 page=1544 enc=0
+2087122790899 BLK sync(10592) sector=22310936 len=24 op=1 dev=8:32 flags=0x3801
+2087122802514 F2FS sync(10592) ino=0 blkaddr=1546 sector=12368 len=8 op=1 page=1546 enc=0
+2087122803745 BLK sync(10592) sector=22310976 len=8 op=1 dev=8:32 flags=0x3801
+2087122812668 F2FS sync(10592) ino=0 blkaddr=1547 sector=12376 len=8 op=1 page=1547 enc=0
+2087122814591 F2FS sync(10592) ino=0 blkaddr=2566 sector=20528 len=8 op=1 page=2566 enc=0
+2087122815745 BLK sync(10592) sector=22310992 len=16 op=1 dev=8:32 flags=0x3801
+2087122825668 F2FS sync(10592) ino=0 blkaddr=2567 sector=20536 len=8 op=1 page=2567 enc=0
+2087122827745 F2FS sync(10592) ino=0 blkaddr=2569 sector=20552 len=8 op=1 page=2569 enc=0
+2087122828668 BLK sync(10592) sector=22319152 len=16 op=1 dev=8:32 flags=0x3801
+2087122834591 F2FS sync(10592) ino=0 blkaddr=2660 sector=21280 len=8 op=1 page=2660 enc=0
+2087122835745 BLK sync(10592) sector=22319176 len=8 op=1 dev=8:32 flags=0x3801
+2087122841976 F2FS sync(10592) ino=0 blkaddr=2691 sector=21528 len=8 op=1 page=2691 enc=0
+2087122842899 BLK sync(10592) sector=22319904 len=8 op=1 dev=8:32 flags=0x3801
+2087122848668 F2FS sync(10592) ino=0 blkaddr=3594 sector=28752 len=8 op=1 page=3594 enc=0
+2087122849668 BLK sync(10592) sector=22320152 len=8 op=1 dev=8:32 flags=0x3801
+2087122855437 F2FS sync(10592) ino=0 blkaddr=3692 sector=29536 len=8 op=1 page=3692 enc=0
+2087122856668 BLK sync(10592) sector=22327376 len=8 op=1 dev=8:32 flags=0x3801
+2087122861899 F2FS sync(10592) ino=0 blkaddr=3695 sector=29560 len=8 op=1 page=3695 enc=0
+2087122862822 BLK sync(10592) sector=22328160 len=8 op=1 dev=8:32 flags=0x3801
+2087122881360 F2FS sync(10592) ino=0 blkaddr=3926 sector=31408 len=8 op=1 page=3926 enc=0
+2087122882514 BLK sync(10592) sector=22328184 len=8 op=1 dev=8:32 flags=0x3801
+2087122889360 F2FS sync(10592) ino=0 blkaddr=3972 sector=31776 len=8 op=1 page=3972 enc=0
+2087122890283 BLK sync(10592) sector=22330032 len=8 op=1 dev=8:32 flags=0x3801
+2087122897283 F2FS sync(10592) ino=0 blkaddr=3979 sector=31832 len=8 op=1 page=3979 enc=0
+2087122898206 BLK sync(10592) sector=22330400 len=8 op=1 dev=8:32 flags=0x3801
+2087122905283 F2FS sync(10592) ino=0 blkaddr=4050 sector=32400 len=8 op=1 page=4050 enc=0
+2087122906283 BLK sync(10592) sector=22330456 len=8 op=1 dev=8:32 flags=0x3801
+2087122914283 F2FS sync(10592) ino=0 blkaddr=4057 sector=32456 len=8 op=1 page=4057 enc=0
+2087122915437 BLK sync(10592) sector=22331024 len=8 op=1 dev=8:32 flags=0x3801
+2087122922283 F2FS sync(10592) ino=0 blkaddr=4096 sector=32768 len=8 op=1 page=4096 enc=0
+2087122923206 BLK sync(10592) sector=22331080 len=8 op=1 dev=8:32 flags=0x3801
+2087122931206 F2FS sync(10592) ino=0 blkaddr=4112 sector=32896 len=8 op=1 page=4112 enc=0
+2087122932360 BLK sync(10592) sector=22331392 len=8 op=1 dev=8:32 flags=0x3801
+2087122941591 F2FS sync(10592) ino=0 blkaddr=4113 sector=32904 len=8 op=1 page=4113 enc=0
+2087122943437 F2FS sync(10592) ino=0 blkaddr=4114 sector=32912 len=8 op=1 page=4114 enc=0
+2087122945360 F2FS sync(10592) ino=0 blkaddr=4117 sector=32936 len=8 op=1 page=4117 enc=0
+2087122946283 BLK sync(10592) sector=22331520 len=24 op=1 dev=8:32 flags=0x3801
+2087122993899 UFS sync(10592) lba=22310936 len=24 cmd=0x2a tag=0 lun=2
+2087123020668 UFS sync(10592) lba=22310976 len=8 cmd=0x2a tag=1 lun=2
+2087123027822 UFS sync(10592) lba=22310992 len=16 cmd=0x2a tag=2 lun=2
+2087123037360 UFS sync(10592) lba=22319152 len=16 cmd=0x2a tag=3 lun=2
+2087123049283 UFS sync(10592) lba=22319176 len=8 cmd=0x2a tag=4 lun=2
+2087123071822 UFS sync(10592) lba=22319904 len=8 cmd=0x2a tag=0 lun=2
+2087123106514 UFS sync(10592) lba=22320152 len=8 cmd=0x2a tag=5 lun=2
+2087123114283 UFS sync(10592) lba=22327376 len=8 cmd=0x2a tag=6 lun=2
+2087123122283 UFS sync(10592) lba=22328160 len=8 cmd=0x2a tag=7 lun=2
+2087123131514 UFS sync(10592) lba=22328184 len=8 cmd=0x2a tag=8 lun=2
+2087123138899 UFS sync(10592) lba=22330032 len=8 cmd=0x2a tag=9 lun=2
+2087123145052 UFS sync(10592) lba=22330400 len=8 cmd=0x2a tag=10 lun=2
+2087123159129 UFS sync(10592) lba=22330456 len=8 cmd=0x2a tag=11 lun=2
+2087123173052 UFS sync(10592) lba=22331024 len=8 cmd=0x2a tag=12 lun=2
+2087123180052 UFS sync(10592) lba=22331080 len=8 cmd=0x2a tag=13 lun=2
+2087123186283 UFS sync(10592) lba=22331392 len=8 cmd=0x2a tag=14 lun=2
+2087123327129 F2FS sync(10592) ino=0 blkaddr=4122 sector=32976 len=8 op=1 page=4122 enc=0
+2087123328745 BLK sync(10592) sector=22331560 len=8 op=1 dev=8:32 flags=0x3801
+2087123384360 F2FS sync(10592) ino=0 blkaddr=4143 sector=33144 len=8 op=1 page=4143 enc=0
+2087123386206 BLK sync(10592) sector=22331600 len=8 op=1 dev=8:32 flags=0x3801
+2087123394283 F2FS sync(10592) ino=0 blkaddr=4213 sector=33704 len=8 op=1 page=4213 enc=0
+2087123395745 BLK sync(10592) sector=22331768 len=8 op=1 dev=8:32 flags=0x3801
+2087123403437 F2FS sync(10592) ino=0 blkaddr=4214 sector=33712 len=8 op=1 page=4214 enc=0
+2087123414899 F2FS sync(10592) ino=0 blkaddr=4215 sector=33720 len=8 op=1 page=4215 enc=0
+2087123417283 F2FS sync(10592) ino=0 blkaddr=4222 sector=33776 len=8 op=1 page=4222 enc=0
+2087123418591 BLK sync(10592) sector=22332328 len=24 op=1 dev=8:32 flags=0x3801
+2087123424129 F2FS sync(10592) ino=0 blkaddr=4249 sector=33992 len=8 op=1 page=4249 enc=0
+2087123425283 BLK sync(10592) sector=22332400 len=8 op=1 dev=8:32 flags=0x3801
+2087123431745 F2FS sync(10592) ino=0 blkaddr=4250 sector=34000 len=8 op=1 page=4250 enc=0
+2087123434283 F2FS sync(10592) ino=0 blkaddr=4479 sector=35832 len=8 op=1 page=4479 enc=0
+2087123435437 BLK sync(10592) sector=22332616 len=16 op=1 dev=8:32 flags=0x3801
+2087123440437 F2FS sync(10592) ino=0 blkaddr=4487 sector=35896 len=8 op=1 page=4487 enc=0
+2087123441360 BLK sync(10592) sector=22334456 len=8 op=1 dev=8:32 flags=0x3801
+2087123448052 F2FS sync(10592) ino=0 blkaddr=4490 sector=35920 len=8 op=1 page=4490 enc=0
+2087123448976 BLK sync(10592) sector=22334520 len=8 op=1 dev=8:32 flags=0x3801
+2087123454591 F2FS sync(10592) ino=0 blkaddr=4552 sector=36416 len=8 op=1 page=4552 enc=0
+2087123455514 BLK sync(10592) sector=22334544 len=8 op=1 dev=8:32 flags=0x3801
+2087123461283 F2FS sync(10592) ino=0 blkaddr=4986 sector=39888 len=8 op=1 page=4986 enc=0
+2087123462206 BLK sync(10592) sector=22335040 len=8 op=1 dev=8:32 flags=0x3801
+2087123467514 F2FS sync(10592) ino=0 blkaddr=5219 sector=41752 len=8 op=1 page=5219 enc=0
+2087123468437 BLK sync(10592) sector=22338512 len=8 op=1 dev=8:32 flags=0x3801
+2087123475514 BLK sync(10592) sector=22340376 len=8 op=1 dev=8:32 flags=0x3801
+2087123513899 UFS sync(10592) lba=22331520 len=24 cmd=0x2a tag=0 lun=2
+2087123534822 UFS sync(10592) lba=22331560 len=8 cmd=0x2a tag=1 lun=2
+2087123540976 UFS sync(10592) lba=22331600 len=8 cmd=0x2a tag=2 lun=2
+2087123546822 UFS sync(10592) lba=22331768 len=8 cmd=0x2a tag=3 lun=2
+2087123579206 UFS sync(10592) lba=22332400 len=8 cmd=0x2a tag=0 lun=2
+2087123587129 UFS sync(10592) lba=22332616 len=16 cmd=0x2a tag=5 lun=2
+2087123600360 UFS sync(10592) lba=22334456 len=8 cmd=0x2a tag=6 lun=2
+2087123611437 UFS sync(10592) lba=22334520 len=8 cmd=0x2a tag=7 lun=2
+2087123617052 UFS sync(10592) lba=22334544 len=8 cmd=0x2a tag=8 lun=2
+2087123627745 UFS sync(10592) lba=22335040 len=8 cmd=0x2a tag=9 lun=2
+2087123633668 UFS sync(10592) lba=22338512 len=8 cmd=0x2a tag=10 lun=2
+2087123640052 UFS sync(10592) lba=22340376 len=8 cmd=0x2a tag=11 lun=2
+2087123729052 UFS sync(10592) lba=22332328 len=24 cmd=0x2a tag=4 lun=2
+2087123906591 F2FS sync(10592) ino=0 blkaddr=512 sector=4096 len=8 op=1 page=512 enc=0
+2087123914899 F2FS sync(10592) ino=0 blkaddr=513 sector=4104 len=8 op=1 page=513 enc=0
+2087123917360 F2FS sync(10592) ino=0 blkaddr=514 sector=4112 len=8 op=1 page=514 enc=0
+2087123919514 F2FS sync(10592) ino=0 blkaddr=515 sector=4120 len=8 op=1 page=515 enc=0
+2087123923129 BLK sync(10592) sector=22302720 len=32 op=1 dev=8:32 flags=0x3801
+2087123945283 UFS sync(10592) lba=22302720 len=32 cmd=0x2a tag=0 lun=2
+2087124097591 F2FS sync(10592) ino=0 blkaddr=516 sector=4128 len=8 op=1 page=516 enc=0
+2087124104668 BLK sync(10592) sector=22302752 len=8 op=1 dev=8:32 flags=0x63801
+2087127198822 UFS swapper/1(0) lba=22302752 len=8 cmd=0x2a tag=0 lun=2

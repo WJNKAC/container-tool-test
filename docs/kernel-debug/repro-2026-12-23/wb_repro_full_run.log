@@ -1,0 +1,33 @@
+container_started
+10624 10557 0:264 / /mnt rw,nosuid,nodev,relatime shared:68 - fuse.bindfs /data/media/0 rw,user_id=0,group_id=0,default_permissions,allow_other
+total 65772
+drwxrws---. 34 1023 1023     3488 Dec 23 13:30 .
+drwxr-xr-x. 18 root root     3488 Dec 23 15:33 ..
+drwxrwsr-x.  2 1023 1023     3488 Dec 31  2022 Alarms
+drwxrws--x.  6 1023 1023     3488 Jun  3  2026 Android
+read_probe:
+9fe992bfd6eba88fdfe9dbbe49ad81b8  -
+write_probe:
+wbprobe
+WRITE_OK
+container_sleep
+ruri_pid=13916
+7858 /data/local/tmp/wb_repro_full_trace.txt
+--- ps after ---
+root         13923     1 2125924   1588 fuse_dev_do_read    0 S bindfs
+--- mounts after ---
+/dev/block/by-name/userdata /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs f2fs rw,lazytime,seclabel,nosuid,nodev,noatime,background_gc=on,discard,no_heap,user_xattr,inline_xattr,acl,inline_data,inline_dentry,extent_cache,mode=adaptive,active_logs=6,reserve_root=55972,resuid=0,resgid=1065,inlinecrypt,alloc_mode=default,fsync_mode=nobarrier 0 0
+/data/media/0 /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/mnt fuse.bindfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other 0 0
+/data/media/0 /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/mnt fuse.bindfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,default_permissions,allow_other 0 0
+/dev/block/by-name/userdata /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/.rurienv f2fs ro,lazytime,seclabel,noatime,background_gc=on,discard,no_heap,user_xattr,inline_xattr,acl,inline_data,inline_dentry,extent_cache,mode=adaptive,active_logs=6,reserve_root=55972,resuid=0,resgid=1065,inlinecrypt,alloc_mode=default,fsync_mode=nobarrier 0 0
+/dev/block/by-name/userdata /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/.rurienv f2fs rw,lazytime,seclabel,nosuid,nodev,noatime,background_gc=on,discard,no_heap,user_xattr,inline_xattr,acl,inline_data,inline_dentry,extent_cache,mode=adaptive,active_logs=6,reserve_root=55972,resuid=0,resgid=1065,inlinecrypt,alloc_mode=default,fsync_mode=nobarrier 0 0
+tmpfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev tmpfs rw,seclabel,nosuid,relatime,size=3863012k,nr_inodes=965753,mode=755 0 0
+tmpfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev tmpfs rw,seclabel,nosuid,relatime,size=3863012k,nr_inodes=965753,mode=755 0 0
+proc /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/proc proc rw,relatime,gid=3009,hidepid=2 0 0
+proc /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/proc proc rw,relatime,gid=3009,hidepid=2 0 0
+sysfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/sys sysfs rw,seclabel,relatime 0 0
+sysfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/sys sysfs rw,seclabel,relatime 0 0
+devpts /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev/pts devpts rw,seclabel,relatime,mode=600,ptmxmode=000 0 0
+devpts /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev/pts devpts rw,seclabel,relatime,mode=600,ptmxmode=000 0 0
+tmpfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev/shm tmpfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0
+tmpfs /data/用户/应用/操作系统/虚拟化/容器/debian/rootfs/dev/shm tmpfs rw,seclabel,nosuid,nodev,noexec,relatime 0 0

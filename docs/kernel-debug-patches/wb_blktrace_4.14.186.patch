@@ -1,0 +1,89 @@
+diff --git a/src/4.14.186/block/blk-core.c b/src/4.14.186/block/blk-core.c
+index 516e8c0a2..002a94d14 100755
+--- a/src/4.14.186/block/blk-core.c
++++ b/src/4.14.186/block/blk-core.c
+@@ -58,6 +58,11 @@ struct dentry *blk_debugfs_root;
+ #endif /*OPLUS_FEATURE_IOMONITOR*/
+ 
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_bio_remap);
++
++/* WB forensic write tracing: echo 1 > /sys/module/kernel/parameters/wb_blktrace */
++int wb_blktrace;
++core_param(wb_blktrace, wb_blktrace, int, 0644);
++EXPORT_SYMBOL(wb_blktrace);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_rq_remap);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_bio_complete);
+ EXPORT_TRACEPOINT_SYMBOL_GPL(block_split);
+@@ -2204,6 +2209,15 @@ blk_qc_t generic_make_request(struct bio *bio)
+ 	if (!generic_make_request_checks(bio))
+ 		goto out;
+ 
++	if (unlikely(wb_blktrace) && op_is_write(bio_op(bio)) && bio->bi_disk) {
++		printk_ratelimited(KERN_INFO
++			"WB_BLKWRITE dev=%u:%u sector=%llu sectors=%u op=%u flags=0x%x comm=%s pid=%d\n",
++			bio->bi_disk->major, bio->bi_partno,
++			(unsigned long long)bio->bi_iter.bi_sector,
++			bio_sectors(bio), bio_op(bio), bio->bi_opf,
++			current->comm, current->pid);
++	}
++
+ 	/*
+ 	 * We only want one ->make_request_fn to be active at a time, else
+ 	 * stack usage with stacked devices could be a problem.  So use
+diff --git a/src/4.14.186/drivers/scsi/ufs/ufshcd.c b/src/4.14.186/drivers/scsi/ufs/ufshcd.c
+index d9ee49671..ed79709fc 100755
+--- a/src/4.14.186/drivers/scsi/ufs/ufshcd.c
++++ b/src/4.14.186/drivers/scsi/ufs/ufshcd.c
+@@ -2829,6 +2829,8 @@ static inline u16 ufshcd_upiu_wlun_to_scsi_wlun(u8 upiu_wlun_id)
+  *
+  * Returns 0 for success, non-zero in case of failure
+  */
++extern int wb_blktrace;
++
+ static int ufshcd_queuecommand(struct Scsi_Host *host, struct scsi_cmnd *cmd)
+ {
+ 	struct ufshcd_lrb *lrbp;
+@@ -2865,6 +2867,16 @@ static int ufshcd_queuecommand(struct Scsi_Host *host, struct scsi_cmnd *cmd)
+ 		return 0;
+ 	}
+ 
++	if (unlikely(wb_blktrace) && cmd->request &&
++	    (cmd->cmnd[0] == WRITE_6 || cmd->cmnd[0] == WRITE_10 ||
++	     cmd->cmnd[0] == WRITE_12 || cmd->cmnd[0] == WRITE_16)) {
++		printk_ratelimited(KERN_INFO
++			"WB_UFS_WRITE tag=%d lun=%u lba=%llu sectors=%u op=0x%02x\n",
++			cmd->request->tag, cmd->device->lun,
++			(unsigned long long)blk_rq_pos(cmd->request),
++			blk_rq_sectors(cmd->request), cmd->cmnd[0]);
++	}
++
+ 	tag = cmd->request->tag;
+ 	if (!ufshcd_valid_tag(hba, tag)) {
+ 		dev_err(hba->dev,
+diff --git a/src/4.14.186/fs/f2fs/data.c b/src/4.14.186/fs/f2fs/data.c
+index 14e8881fe..243e6b374 100644
+--- a/src/4.14.186/fs/f2fs/data.c
++++ b/src/4.14.186/fs/f2fs/data.c
+@@ -734,6 +734,8 @@ void f2fs_flush_merged_writes(struct f2fs_sb_info *sbi)
+  * Fill the locked page with data located in the block address.
+  * A caller needs to unlock the page on failure.
+  */
++extern int wb_blktrace;
++
+ int f2fs_submit_page_bio(struct f2fs_io_info *fio)
+ {
+ 	struct bio *bio;
+@@ -749,6 +751,13 @@ int f2fs_submit_page_bio(struct f2fs_io_info *fio)
+ 	f2fs_trace_ios(fio, 0);
+ 
+ 	/* Allocate a new bio */
++
++	if (unlikely(wb_blktrace) && op_is_write(fio->op)) {
++		printk_ratelimited(KERN_INFO
++			"WB_F2FS_BIO ino=%u op=%d blkaddr=%u page_idx=%lu enc=%d\n",
++			fio->ino, fio->op, fio->new_blkaddr,
++			(unsigned long)page->index, fio->encrypted);
++	}
+ 	bio = __bio_alloc(fio, 1);
+ 
+ 	f2fs_set_bio_crypt_ctx(bio, fio->page->mapping->host,

@@ -1,0 +1,67 @@
+[ 4588.165945] (1)[607:f2fs_gc-259:43][name:spm&][SPM] MCUSYSOFF wake up by  R12_SYS_TIMER_EVENT_B, timer_out = 868, r13 = 0x84000a80, debug_flag = 0xfc1e1800 0x40000002, r12 = 0x10000, r12_ext = 0x0, raw_sta = 0x0 0x0 0x0, idle_sta = 0x141b3, req_sta =  0x3c00000 0x180000 0x50000015 0x1f0000 0x0, cg_check_sta =0x0, isr = 0x0, rt_req_sta0 = 0x0 rt_req_sta1 = 0x0 rt_req_sta2 = 0xffffffff rt_req_sta3 = 0xffffffff dram_sw_con_3 = 0x0, raw_ext_sta = 0x184255, wake_misc = 0x390000, pcm_flag = 0x400502 0x0 0x400102 0x400102, req = 0x9b,  clk_settle = 0x60fe, 
+[ 4588.534078] (1)[607:f2fs_gc-259:43]F2FS-fs (sdc59): need_SSR GC triggered!
+[ 4915.251656] (4)[607:f2fs_gc-259:43]F2FS-fs (sdc59): need_SSR GC triggered!
+[ 5243.625838] (0)[607:f2fs_gc-259:43]F2FS-fs (sdc59): need_SSR GC triggered!
+[ 5437.414599] (0)[607:f2fs_gc-259:43]F2FS-fs (sdc59): need_SSR GC triggered!
+[ 5518.084044] (2)[13908:sh]WB_MARK_REPRO_BEGIN
+[ 5528.224003] (0)[13908:sh]WB_MARK_REPRO_END
+[ 5528.408515] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[5]=0x1d
+[ 5528.408677] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[3]=0x13
+[ 5528.408809] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[3]=0x5
+[ 5528.408970] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[3]=0x5
+[ 5528.408977] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_float_voltage_write]vfloat_mv = 4370
+[ 5528.409144] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[0]=0xaa
+[ 5528.409347] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[0]=0xae
+[ 5528.409509] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[0]=0xae
+[ 5528.409671] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[5]=0x1d
+[ 5528.409809] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[5]=0x17
+[ 5528.409975] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[5]=0x17
+[ 5528.409983] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_charging_current_write_fast]set charge current = 500
+[ 5528.410158] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[1]=0x46
+[ 5528.410314] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[1]=0xa
+[ 5528.410485] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[1]=0xa
+[ 5528.410652] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[2]=0x4
+[ 5528.410789] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[2]=0x5
+[ 5528.410952] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[2]=0x5
+[ 5528.411115] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[6]=0x33
+[ 5528.411251] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[6]=0x33
+[ 5528.411412] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[6]=0x33
+[ 5528.411418] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_disable_charging] bq25910_disable_charging 
+[ 5528.411580] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[5]=0x17
+[ 5528.411714] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[5]=0x7
+[ 5528.411876] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[5]=0x7
+[ 5528.411892] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_float_voltage_write]vfloat_mv = 4417
+[ 5528.412058] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[0]=0xae
+[ 5528.412203] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[0]=0xb7
+[ 5528.412365] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[0]=0xb7
+[ 5528.412375] (3)[13510:kworker/3:0](null), ichg=99 ma
+[ 5528.413208] (3)[13510:kworker/3:0][OPLUS_CHG][oplus_chg_set_input_current_limit] led_on = 0, \x09\x09current_limit = 500, \x09\x09led_temp_status = 0, \x09\x09cool_down = 0, \x09\x09cool_down_force_5v = 0.
+[ 5528.413219] (3)[13510:kworker/3:0][OPLUS_CHG][oplus_mt6360_input_current_limit_write]usb input max current limit=500 setting 00
+[ 5528.413387] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Reg[6]=0x33
+[ 5528.413524] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] write Reg[6]=0x33
+[ 5528.413688] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_config_interface] Check Reg[6]=0x33
+[ 5528.413695] (3)[13510:kworker/3:0][OPLUS_CHG][bq25910_disable_charging] bq25910_disable_charging 
+[ 5528.576209] (3)[13510:kworker/3:0][OPLUS_CHG][oplus_mt6360_input_current_limit_write]usb input max current limit aicl chg_vol=5000 i[1]=500 sw_aicl_point:4550 aicl_end
+[ 5528.576633] (3)[13510:kworker/3:0][OPLUS_CHG][is_vooc_support_single_batt_svooc] g_vooc_chip is NULL
+[ 5528.576838] (3)[13510:kworker/3:0]last full = 1, full = 1
+[ 5528.576848] (3)[13510:kworker/3:0][OPLUS_CHG][battery_notify_vbat_check][BATTERY] FULL,tbatt_status:0,notify_code:128
+[ 5528.580161] (1)[806:health@2.1-serv]healthd: battery l=100 v=4 t=21.0 h=2 st=5 c=-342 fc=3515000 chg=u
+[ 5528.586273] (4)[111:pd_dbg_info]///PD dbg info 122d
+[ 5528.586319] (4)[111:pd_dbg_info]< 5528.586>TCPC-TCPC:bat_update_work_func battery update soc = 100\x0a< 5528.586>TCPC-TCPC:bat_update_work_func Battery Idle
+[ 5528.587546] (5)[806:health@2.1-serv]healthd: battery l=100 v=4 t=21.0 h=2 st=5 c=-251 fc=3515000 chg=u
+[ 5528.884901] (3)[13510:kworker/3:0]mt6360_pmu_chg mt6360_pmu_chg.2.auto: mt6360_dump_registers: ICHG = 2700mA, AICR = 500mA, MIVR = 4400mV, IEOC = 200mA, CV = 4380mV, UVLO = 3100mV, CHRDET = 1
+[ 5528.884939] (3)[13510:kworker/3:0]mt6360_pmu_chg mt6360_pmu_chg.2.auto: mt6360_dump_registers: VBUS = 5018mV, IBUS = 277mA, VSYS = 4387mV, VBAT = 4380mV, IBAT = 207mA
+[ 5528.884951] (3)[13510:kworker/3:0]mt6360_pmu_chg mt6360_pmu_chg.2.auto: mt6360_dump_registers: CHG_EN = 1, CHG_STATUS = progress, CHG_STAT1 = 0x80
+[ 5528.884961] (3)[13510:kworker/3:0]mt6360_pmu_chg mt6360_pmu_chg.2.auto: mt6360_dump_registers: CHG_CTRL1 = 0x00, CHG_CTRL2 = 0x0B
+[ 5528.885018] (3)[13510:kworker/3:0][OPLUS_CHG][oplus_chg_print_log]CHGR[ 1 / 4 / 5037 / 4 / 0 ], BAT[ 1 / 1 / 1 / 1 / 1 / 5 ], GAUGE[ 210 / 210 / 4283 / 4283 / -238 / -1 / 100 / 100 / 100 / 3291 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 / 0 /], STATUS[ 0x0 / 0 / 0 / 0 / 0 / 0x100080 ], OTHER[ 0 / 1 / 7 / 0 / 0/ 0 / -2740 ], VOOCPHY[ 0 / 0 / 0 / 0 / 0 / 0x0 / 0 ]
+[ 5528.924094] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): Extent Size Range: Free Blocks
+[ 5528.924147] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 4K...8K-: 56
+[ 5528.924162] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 8K...16K-: 77
+[ 5528.924178] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 16K...32K-: 74
+[ 5528.924192] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 32K...64K-: 80
+[ 5528.924207] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 64K...128K-: 192
+[ 5528.924222] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 128K...256K-: 130
+[ 5528.924237] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 256K...512K-: 660
+[ 5528.924251] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 512K...1024K-: 2179
+[ 5528.924266] (1)[10268:Init-HandlerThr]F2FS-fs (sdc59): 1M...2M-: 4264
+[ 5529.300233] (4)[5334:Binder:5319_1]hans_handler: --> PKG, uid = 10289, pkg_cmd = 0
