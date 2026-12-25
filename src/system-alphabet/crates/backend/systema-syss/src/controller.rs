@@ -69,6 +69,23 @@ impl ServiceController {
             Err(e) => {
                 warn!("{} (PID {}): notify start failed: {}", unit_name, pid, e);
                 let _ = stop_service(self.registry.clone(), unit_name, 10).await;
+                // systemd semantics: a Type=notify unit that never reports
+                // READY=1 in TimeoutStartSec *fails*, it does not go back to
+                // inactive.  Record a failure exit code too, so sysa's
+                // restart decision sees a real code instead of guessing -1
+                // (the monitor may have already recorded the actual code if
+                // it won the reap race).
+                {
+                    let mut reg = self.registry.lock();
+                    if let Some(inst) = reg.get_mut(unit_name) {
+                        inst.state = ServiceState::Failed;
+                        inst.main_pid = None;
+                        inst.invocation_id = None;
+                        if inst.last_exit_code.is_none() {
+                            inst.last_exit_code = Some(1);
+                        }
+                    }
+                }
                 self.publish_state(unit_name);
                 Err(anyhow!("{}", e))
             }

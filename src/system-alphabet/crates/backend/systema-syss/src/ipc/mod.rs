@@ -152,6 +152,19 @@ pub(crate) async fn monitor_service(
                 break;
             }
             Ok(None) => {}
+            Err(e) if e.raw_os_error() == Some(nix::errno::Errno::ECHILD as i32) => {
+                // ECHILD: another path (the notify-start waiter, stop_service,
+                // or the orphan reaper) already reaped this child and owns the
+                // exit status.  Overwriting the registry state here would
+                // clobber the outcome that path recorded — e.g. a Type=notify
+                // unit whose start waiter SIGTERM+reaped the child already
+                // published the real failure — so just stand down.
+                info!(
+                    "Service {}: child already reaped by another wait path; keeping reported state",
+                    unit_name
+                );
+                break;
+            }
             Err(e) => {
                 warn!("Error waiting for child process of {}: {}", unit_name, e);
                 {

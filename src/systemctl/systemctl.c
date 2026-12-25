@@ -436,8 +436,51 @@ static void usage(void) {
 "  daemon-reload             rescan unit files\n"
 "  is-active|is-failed UNIT...\n"
 "  is-enabled UNIT...\n"
-"  status|show UNIT...\n",
+"  status|show UNIT...\n"
+"\n"
+"Unit arguments without a suffix get \".service\" appended (like systemctl).\n",
 		prog);
+}
+
+/* Mirror upstream systemd's unit_name_mangle_with_suffix() (src/basic/unit-name.c):
+ * the daemon's LoadUnit expects a full unit name, and systemctl performs the
+ * mangling client-side — an argument without a valid unit-type suffix gets
+ * ".service" appended.  Glob patterns are passed through untouched. */
+static const char *unit_type_suffixes[] = {
+	"service", "socket", "target", "mount", "device", "timer",
+	"path", "slice", "scope", "automount", "swap",
+};
+
+static int mangle_unit(char *dst, size_t dstsz, const char *name)
+{
+	const char *dot = strrchr(name, '.');
+
+	if (strpbrk(name, "*?[")) {          /* glob pattern: leave as-is */
+		snprintf(dst, dstsz, "%s", name);
+		return 0;
+	}
+	if (dot && dot != name) {
+		size_t i;
+		for (i = 0; i < sizeof(unit_type_suffixes) / sizeof(*unit_type_suffixes); i++)
+			if (!strcmp(dot + 1, unit_type_suffixes[i])) {
+				snprintf(dst, dstsz, "%s", name);
+				return 0;
+			}
+	}
+	snprintf(dst, dstsz, "%s.service", name);
+	return 1;
+}
+
+static char mangled_units[64][300];
+
+static int takes_units(const char *cmd)
+{
+	return !strcmp(cmd, "start") || !strcmp(cmd, "stop") ||
+	       !strcmp(cmd, "restart") || !strcmp(cmd, "try-restart") ||
+	       !strcmp(cmd, "reload") || !strcmp(cmd, "reload-or-restart") ||
+	       !strcmp(cmd, "is-active") || !strcmp(cmd, "is-failed") ||
+	       !strcmp(cmd, "is-enabled") || !strcmp(cmd, "status") ||
+	       !strcmp(cmd, "show");
 }
 
 int main(int argc, char **argv)
@@ -451,6 +494,15 @@ int main(int argc, char **argv)
 	const char *cmd = argv[1];
 	int nargs = argc - 2;
 	char **args = argv + 2;
+
+	if (takes_units(cmd)) {
+		for (int i = 0; i < nargs && i < 64; i++) {
+			if (mangle_unit(mangled_units[i], sizeof(mangled_units[i]),
+					args[i]))
+				args[i] = mangled_units[i];
+		}
+	}
+
 	DBusConnection *c = bus();
 
 	if (!strcmp(cmd, "list-units"))
