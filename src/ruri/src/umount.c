@@ -134,7 +134,15 @@ void ruri_umount_container(const char *_Nonnull container_dir)
 			attr &= ~FS_IMMUTABLE_FL;
 			ioctl(fd, FS_IOC_SETFLAGS, &attr);
 			close(fd);
-			remove(infofile);
+			if (remove(infofile) != 0) {
+				// Common cause: the FS_IOC_SETFLAGS above failed
+				// (e.g. f2fs/kernel refusing the immutable-clear),
+				// so the immutable file cannot be unlinked.
+				ruri_warning("{yellow}Warning: failed to remove .rurienv (%s), trying unlink() again: %s\n", strerror(errno), infofile);
+				if (unlink(infofile) != 0) {
+					ruri_warning("{yellow}Warning: .rurienv still exists, remove `%s` manually if the \"both exists\" warning shows up on next start\\n", infofile);
+				}
+			}
 			ruri_log("{base}Removed .rurienv file: %s\n", infofile);
 		} else {
 			ruri_warning("{yellow}Warning: .rurienv does not exist\n");
