@@ -64,3 +64,28 @@ assets = [
     ["../../../target/release/systema-unitstatectl", "usr/bin/", "755"],
     ["../../../README.md", "usr/share/doc/systema/README.md", "644"],
 ]
+
+# Cross-compiled arm64 variant (aarch64-unknown-linux-gnu):
+#   cargo +nightly build --workspace --release --target aarch64-unknown-linux-gnu
+#   cargo +nightly deb -p systema-deb --no-build --target aarch64-unknown-linux-gnu --variant arm64
+[package.metadata.deb.variants.arm64]
+assets = [
+    ["target/release/systema-sysa", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysi", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysf", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysf.systemd", "usr/libexec/systema/", "755"],
+    ["target/release/systema-syss", "usr/libexec/systema/", "755"],
+    ["target/release/systema-syst", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysk", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysc", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysd", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysn", "usr/libexec/systema/", "755"],
+    ["target/release/systema-syse", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysm.linux", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysm.unix", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysr", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysw.systemd", "usr/libexec/systema/", "755"],
+    ["target/release/systema-stagingctl", "usr/bin/", "755"],
+    ["target/release/systema-unitstatectl", "usr/bin/", "755"],
+    ["../../../README.md", "usr/share/doc/systema/README.md", "644"],
+]
