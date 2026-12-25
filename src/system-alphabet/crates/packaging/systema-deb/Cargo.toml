@@ -1,0 +1,66 @@
+cargo-features = ["different-binary-name"]
+
+[package]
+name = "systema-deb"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Debian packaging for the System A container init (all workspace binaries)"
+publish = false
+
+# Stub binary: the real payload comes from the workspace-wide release build
+# referenced in the deb `assets` below.
+[[bin]]
+name = "systema-deb"
+path = "src/main.rs"
+
+[dependencies]
+
+# cargo-deb manifest.  Build flow (see pack-deb.sh at repo root):
+#   cargo +nightly build --workspace --release
+#   cargo +nightly deb -p systema-deb --no-build
+# Binaries land in /usr/libexec/systema/ (matches SYSTEMA_BIN_PATH default)
+# except the user-facing ctl tools, which go to /usr/bin/.
+[package.metadata.deb]
+name = "systema"
+maintainer = "System Alphabet Contributors <noreply@system-alphabet.org>"
+copyright = "MIT OR Apache-2.0"
+changelog = "changelog"
+section = "utils"
+priority = "optional"
+extended-description = """\
+System A: a systemd-style init and unit manager for containers (chroot, \
+rootfs without a real kernel init role).
+
+Components installed under /usr/libexec/systema/:
+  systema-sysa  unit/job manager (allocator, control plane)
+  systema-sysi  container init / process supervisor
+  systema-sysf  unit file finder (+ systema-sysf.systemd backend)
+  systema-syss/syst/sysk/sysc/sysd/sysn/syse  specialized workers
+  systema-sysm/sysr/sysw  mount, respawn and wrapper workers
+
+User tools installed to /usr/bin/:
+  systema-stagingctl, systema-unitstatectl
+"""
+depends = "$auto"
+assets = [
+    ["../../../target/release/systema-sysa", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysi", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysf", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysf.systemd", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-syss", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-syst", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysk", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysc", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysd", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysn", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-syse", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysm.linux", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysm.unix", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysr", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysw.systemd", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-stagingctl", "usr/bin/", "755"],
+    ["../../../target/release/systema-unitstatectl", "usr/bin/", "755"],
+    ["../../../README.md", "usr/share/doc/systema/README.md", "644"],
+]

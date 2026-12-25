@@ -23,6 +23,7 @@ members = [
     "crates/sysa-pager",
     "crates/frontend/systema-stagingctl",
     "crates/frontend/systema-unitstatectl",
+    "crates/packaging/systema-deb",
 ]
 resolver = "2"
 

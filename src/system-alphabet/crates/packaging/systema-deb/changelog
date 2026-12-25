@@ -1,0 +1,7 @@
+systema (0.1.0) unstable; urgency=medium
+
+  * Initial Debian packaging: all workspace binaries plus ctl tools.
+  * Boot start_units implements systemd degraded semantics: per-unit
+    failures no longer abort the boot (sysi keeps supervising).
+
+ -- System Alphabet Contributors <noreply@system-alphabet.org>  Thu, 25 Dec 2026 00:00:00 +0000
