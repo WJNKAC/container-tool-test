@@ -800,7 +800,10 @@ async fn control_phase(
         )
         .await?;
         if !start.success {
-            anyhow::bail!(sysa::l10n::t_("manager.start_units failed"));
+            // systemd semantics: failed units do not abort the boot.  The
+            // manager reaches its target in a "degraded" state; keep the
+            // process set alive so failed units can be inspected/repaired.
+            warn!("Control phase: manager.start_units reported failures; boot continues (degraded)");
         }
         Ok(start)
     });

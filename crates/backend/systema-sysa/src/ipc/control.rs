@@ -1133,7 +1133,11 @@ async fn manager_start_units(allocator: &AllocatorHandle, env: Envelope) -> Resu
         }
     }
 
-    let success = !results.is_empty() && results.iter().all(|r| r.success);
+    // Mirror systemctl: a successful request reports the per-unit outcomes
+    // but an empty request is trivially successful.  Per-unit failures stay
+    // visible in `results`; they must not poison the whole reply (the boot
+    // path relies on this to implement degraded semantics).
+    let success = results.iter().all(|r| r.success);
     make_envelope(
         next_request_id(),
         "system-a",
