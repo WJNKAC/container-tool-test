@@ -6,7 +6,7 @@
 
 ```
 labs/
-├── src/
+├── projects/
 │   ├── ruri/     # subtree：ruri（分支 dev-bindfs-pass-through，含 BINDFS:: 挂载源集成）
 │   ├── bindfs/   # subtree：bindfs（分支 dev-passthrough，含多后端 passthrough 框架）
 │   ├── system-alphabet/ # subtree：systema（分支 dev-chroot，容器 init，degraded boot）
@@ -19,19 +19,19 @@ labs/
 
 ## 项目说明
 
-**ruri**（`src/ruri`）—— Android/Linux chroot 容器工具。在本分支上新增了
+**ruri**（`projects/ruri`）—— Android/Linux chroot 容器工具。在本分支上新增了
 `BINDFS::[backend=...,uid=...,gid=...]::/src` 前缀式挂载源：bindfs 作为**外置
 二进制**随包分发（不链入 ruri），提供 passthrough 目录挂载与 uid/gid 映射。
 ruri 侧通过 `/proc/self/cmdline` argv[0] 发现 bindfs 二进制（memfd 重执行后
 `/proc/self/exe` 失效），spec 解析带白名单校验（`::` 逃逸、`-` 参数注入、
 backend/uid/gid 数值）。
 
-**bindfs**（`src/bindfs`）—— 基于 mpartel/bindfs 的 passthrough 框架分支，
+**bindfs**（`projects/bindfs`）—— 基于 mpartel/bindfs 的 passthrough 框架分支，
 支持多后端：`v1-android`（MTK bit31 capability + ioctl 注册 backing fd）、
 `v1:<nr>`、`v2-upstream`（kernel ≥5.15，CAP_SYS_ADMIN）、`auto`、`off`。
 配套 libfuse 3.18.3 补丁（`patches/libfuse-v1-capability.patch`）。
 
-**systema**（`src/system-alphabet`）—— System A：systemd 风格的容器 init
+**systema**（`projects/system-alphabet`）—— System A：systemd 风格的容器 init
 （sysa 管理器 + sysi init 监督 + sysf 单元发现，Rust）。本分支实现 chroot
 场景适配：boot 时 `start_units` 部分失败不再整体退出，管理器以 degraded
 状态继续（对齐上游 systemd 语义）。构建需 nightly cargo。
@@ -44,8 +44,8 @@ backend/uid/gid 数值）。
 | [docs/BINDFS-BUILD-TEST.md](docs/BINDFS-BUILD-TEST.md) | ruri 侧 BINDFS:: 集成：构建、语法、校验规则、端到端测试 |
 | [docs/bindfs-passthrough-integration.md](docs/bindfs-passthrough-integration.md) | 外置二进制集成设计与实施记录 |
 | [docs/bindfs-passthrough-investigation.md](docs/bindfs-passthrough-investigation.md) | passthrough 技术调查 |
-| [src/bindfs/docs/BUILD-TEST.md](src/bindfs/docs/BUILD-TEST.md) | bindfs 构建与 passthrough 数据面验证 |
-| [src/bindfs/docs/PASSTHROUGH.md](src/bindfs/docs/PASSTHROUGH.md) | passthrough 实测数据（MT6853 真机 + x86 6.12） |
+| [projects/bindfs/docs/BUILD-TEST.md](projects/bindfs/docs/BUILD-TEST.md) | bindfs 构建与 passthrough 数据面验证 |
+| [projects/bindfs/docs/PASSTHROUGH.md](projects/bindfs/docs/PASSTHROUGH.md) | passthrough 实测数据（MT6853 真机 + x86 6.12） |
 
 ## 快速开始
 
@@ -57,7 +57,7 @@ backend/uid/gid 数值）。
 sudo ./scripts/test-bindfs-pt.sh
 
 # 端到端：容器内挂载
-export RURI_BINDFS_BIN=$PWD/src/bindfs/src/bindfs
+export RURI_BINDFS_BIN=$PWD/projects/bindfs/src/bindfs
 # ruri 挂载 spec 示例：
 #   BINDFS::backend=auto,uid=0::/data/local/tmp/src  /mnt/pt
 ```

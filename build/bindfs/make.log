@@ -1,0 +1,35 @@
+make  all-recursive
+make[1]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs”
+Making all in src
+make[2]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/src”
+depbase=`echo bindfs.o | sed 's|[^/]*$|.deps/&|;s|\.o$||'`;\
+gcc -DHAVE_CONFIG_H -I. -I../../../src/bindfs/src -I..  -D_REENTRANT -D_FILE_OFFSET_BITS=64 -D_XOPEN_SOURCE=700 -D__BSD_VISIBLE=1 -D_BSD_SOURCE -D_DEFAULT_SOURCE -D_DARWIN_BETTER_REALPATH -D_DARWIN_C_SOURCE  -I/usr/include/fuse3   -I/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/lf/include -std=gnu11 -Wall -Wextra -Wpedantic -fno-common -DFUSE_USE_VERSION=34 -MT bindfs.o -MD -MP -MF $depbase.Tpo -c -o bindfs.o ../../../src/bindfs/src/bindfs.c &&\
+mv -f $depbase.Tpo $depbase.Po
+In file included from /usr/include/fuse3/fuse.h:19,
+                 from ../../../src/bindfs/src/bindfs.c:84:
+/usr/include/fuse3/fuse_common.h:133:51: warning: ISO C does not allow extra ‘;’ outside of a function [-Wpedantic]
+  133 |                    "fuse_file_info size mismatch");
+      |                                                   ^
+/usr/include/fuse3/fuse_common.h:712:70: warning: ISO C does not allow extra ‘;’ outside of a function [-Wpedantic]
+  712 |                    "Size of struct fuse_conn_info must be 128 bytes");
+      |                                                                      ^
+../../../src/bindfs/src/bindfs.c: In function ‘print_usage’:
+../../../src/bindfs/src/bindfs.c:1911:12: warning: string length ‘4288’ is greater than the length ‘4095’ ISO C99 compilers are required to support [-Woverlength-strings]
+ 1911 |            "\n",
+      |            ^~~~
+/bin/bash ../libtool  --tag=CC   --mode=link gcc -std=gnu11 -Wall -Wextra -Wpedantic -fno-common -DFUSE_USE_VERSION=34  -L/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/lf/lib -Wl,-rpath,/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/lf/lib -o bindfs bindfs.o debug.o permchain.o userinfo.o arena.o misc.o usermap.o rate_limiter.o pt-backend.o  -lfuse3 -lpthread   -pthread 
+libtool: link: gcc -std=gnu11 -Wall -Wextra -Wpedantic -fno-common -DFUSE_USE_VERSION=34 -Wl,-rpath -Wl,/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/lf/lib -o bindfs bindfs.o debug.o permchain.o userinfo.o arena.o misc.o usermap.o rate_limiter.o pt-backend.o  -L/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/lf/lib -lfuse3 -lpthread -pthread
+make[2]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/src”
+Making all in tests
+make[2]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests”
+Making all in internals
+make[3]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests/internals”
+make[3]: 对“all”无需做任何事。
+make[3]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests/internals”
+make[3]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests”
+make[3]: 对“all-am”无需做任何事。
+make[3]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests”
+make[2]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs/tests”
+make[2]: 进入目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs”
+make[2]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs”
+make[1]: 离开目录“/media/union/HDD_450.76GiB/data/software/apps/rurima/main/merged/labs/build/bindfs”

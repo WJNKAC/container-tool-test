@@ -1,6 +1,6 @@
 # System A (system-alphabet) Debian 打包说明
 
-`src/system-alphabet`（systema subtree）使用 **cargo-deb** 打包为 Debian 包。
+`projects/system-alphabet`（systema subtree）使用 **cargo-deb** 打包为 Debian 包。
 打包配置独立放在 packaging crate `crates/packaging/systema-deb/`，
 构建入口是仓库根目录的 `pack-deb.sh`。
 
@@ -16,7 +16,7 @@
 ## 本机打包（host 架构）
 
 ```sh
-cd src/system-alphabet
+cd projects/system-alphabet
 ./pack-deb.sh
 # 产物：target/debian/systema_0.1.0-1_amd64.deb
 ```
@@ -30,7 +30,7 @@ cd src/system-alphabet
 ## 交叉打包 arm64（aarch64-unknown-linux-gnu）
 
 ```sh
-cd src/system-alphabet
+cd projects/system-alphabet
 cargo +nightly build --workspace --release --target aarch64-unknown-linux-gnu
 cargo +nightly deb -p systema-deb --no-build \
 	--target aarch64-unknown-linux-gnu --variant arm64

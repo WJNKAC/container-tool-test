@@ -81,8 +81,8 @@ findmnt | grep -i fuse             # 确认无 fuse.bindfs 残留
 ### 2.3 主机（x86 Linux）
 
 ```sh
-export RURI_BINDFS_BIN=$PWD/src/bindfs/src/bindfs
-sudo ./src/ruri/ruri -r <rootfs> -m "BINDFS::backend=auto,uid=0::$PWD/test-src" /mnt/data sh
+export RURI_BINDFS_BIN=$PWD/projects/bindfs/src/bindfs
+sudo ./projects/ruri/ruri -r <rootfs> -m "BINDFS::backend=auto,uid=0::$PWD/test-src" /mnt/data sh
 ```
 
 ## 3. 常见问题排查
@@ -101,25 +101,25 @@ sudo ./src/ruri/ruri -r <rootfs> -m "BINDFS::backend=auto,uid=0::$PWD/test-src" 
 
 ### 4.1 主机（x86 Linux）
 
-libfuse（补丁版，subtree 位于 `src/libfuse/v1-android`）：
+libfuse（补丁版，subtree 位于 `projects/libfuse/v1-android`）：
 
 ```sh
-LIBFUSE_DIR=src/libfuse/v1-android
+LIBFUSE_DIR=projects/libfuse/v1-android
 meson setup "$LIBFUSE_DIR/build" "$LIBFUSE_DIR" --prefix="$PWD/build/lf" \
   -Ddefault_library=both -Dutils=false -Dexamples=false -Dtests=false \
   -Duseroot=false -Ddisable-mtab=true -Denable-io-uring=false
 ninja -C "$LIBFUSE_DIR/build" && ninja -C "$LIBFUSE_DIR/build" install
 ```
 
-bindfs（autotools，源树内亦可，见 `src/bindfs/docs/BUILD-TEST.md` §8）：
+bindfs（autotools，源树内亦可，见 `projects/bindfs/docs/BUILD-TEST.md` §8）：
 
 ```sh
-cd src/bindfs
+cd projects/bindfs
 PKG_CONFIG_PATH="$OLDPWD/build/lf/lib/pkgconfig" \
 CPPFLAGS="-I$OLDPWD/build/lf/include" \
 LDFLAGS="-L$OLDPWD/build/lf/lib -Wl,-rpath,$OLDPWD/build/lf/lib" \
 CFLAGS="-DFUSE_USE_VERSION=34" ./configure && make
-# 产物：src/bindfs/src/bindfs
+# 产物：projects/bindfs/src/bindfs
 ```
 
 ### 4.2 Android（Termux on-device 或 NDK 交叉）
@@ -129,7 +129,7 @@ CFLAGS="-DFUSE_USE_VERSION=34" ./configure && make
 ```sh
 NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
   ./scripts/build-bindfs.sh android
-# 产物：src/bindfs/bindfs-pt-android（静态链接 libfuse3.a）
+# 产物：projects/bindfs/bindfs-pt-android（静态链接 libfuse3.a）
 ```
 
 手动等价步骤（理解脚本行为用）：
@@ -137,12 +137,12 @@ NDK_CLANG=$TOOLCHAIN/bin/aarch64-linux-android26-clang \
 ```sh
 LF=$PWD/build/lf
 # 1) 编 libfuse：必须用 NDK clang（默认 cc 产出 glibc 版 .so，bionic 链接失败）
-CC=$NDK_CLANG meson setup src/libfuse/v1-android/build src/libfuse/v1-android \
+CC=$NDK_CLANG meson setup projects/libfuse/v1-android/build projects/libfuse/v1-android \
   --prefix=$LF -Ddefault_library=both -Dutils=false -Dexamples=false \
   -Dtests=false -Duseroot=false -Ddisable-mtab=true -Denable-io-uring=false
-ninja -C src/libfuse/v1-android/build && ninja -C src/libfuse/v1-android/build install
+ninja -C projects/libfuse/v1-android/build && ninja -C projects/libfuse/v1-android/build install
 # 2) 编 bindfs：android26 起 API（android24 缺 getpwent/setpwent），静态链接补丁版 libfuse
-cd src/bindfs
+cd projects/bindfs
 $NDK_CLANG -target aarch64-linux-android26 -std=gnu11 \
   -D_DEFAULT_SOURCE -D_BSD_SOURCE -DFUSE_USE_VERSION=34 -include sys/stat.h \
   -I. -Isrc -I"$LF/include/fuse3" \
@@ -162,5 +162,5 @@ $NDK_CLANG -target aarch64-linux-android26 -std=gnu11 \
 - ruri 解析需含 commit **f749190b**（选项段校验 bug 修复：此前任何带
   options 的 `BINDFS::` 挂载都会被误判为纯 source）；
 - bindfs 构建脚本需含 **01772451**（静态链接补丁版 libfuse）；
-- libfuse 补丁唯一来源：`src/bindfs/patches/libfuse-v1-capability.patch`，
+- libfuse 补丁唯一来源：`projects/bindfs/patches/libfuse-v1-capability.patch`，
   补丁重放流程见 `SUBTREE.md`。

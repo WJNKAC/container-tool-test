@@ -1,7 +1,7 @@
 # bindfs 的 Passthrough 加速调查
 
 调查日期：2026-12-18
-对象：`src/bindfs`（`/media/.../rurima/main/merged/labs/src/bindfs`）
+对象：`projects/bindfs`（`/media/.../rurima/main/merged/labs/projects/bindfs`）
 问题：这个 bindfs 有没有 Passthrough 实现加速？
 
 ## 结论
@@ -80,7 +80,7 @@ res = pwrite(fi->fh, source_buf, size, offset);
 ## 7. 复现核查的命令
 
 ```bash
-D=<labs>/src/bindfs
+D=<labs>/projects/bindfs
 grep -rniE "fuse_passthrough|passthrough_fh|FUSE_PASSTHROUGH|splice|copy_file_range|io_uring" "$D"
 grep -n "fuse_get_context" "$D/src/bindfs.c"
 sed -n '1408,1470p' "$D/src/bindfs.c"

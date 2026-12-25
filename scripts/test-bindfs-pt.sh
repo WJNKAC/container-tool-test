@@ -13,8 +13,8 @@
 
 set -uo pipefail
 SELF_RURI="$(cd "$(dirname "${0}")/.." && pwd)"
-BINDFS="${BINDFS_PT_DIR:-$SELF_RURI/src/bindfs}/src/bindfs"
-RURI="$SELF_RURI/src/ruri/ruri"
+BINDFS="${BINDFS_PT_DIR:-$SELF_RURI/projects/bindfs}/src/bindfs"
+RURI="$SELF_RURI/projects/ruri/ruri"
 # 注意：/tmp 可能是极小的 tmpfs（本机 10M），默认落到 labs/build/
 mkdir -p "$SELF_RURI/build"
 WORK="$(mktemp -d "${TMPDIR:-$SELF_RURI/build}/bindfs-pt-test.XXXXXX" 2>/dev/null \
@@ -89,7 +89,7 @@ fi
 
 # ---------- 3: 参数解析逃逸（负向用例，真实 bindfs.c 测试桩） ----------
 echo "== 解析逃逸负向用例（真实 bindfs.c 测试桩）==="
-RURI_SRC="$SELF_RURI/src/ruri/src"
+RURI_SRC="$SELF_RURI/projects/ruri/src"
 HARNESS="$WORK/harness"
 mkdir -p "$HARNESS/stub"
 printf '#include <stdint.h>\n' > "$HARNESS/stub/seccomp.h"

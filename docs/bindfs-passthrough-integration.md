@@ -1,7 +1,7 @@
 # bindfs passthrough 集成 self-ruri（ruri）分析
 
 > 2026-12-20。目标：把 `src/bindfs-passthrough` 的内核 FUSE passthrough 能力
-> 2026-12-21：`bindfs-passthrough` 源码已迁出 self-ruri，独立仓库为 `labs/src/bindfs`（分支 `dev-passthrough`，即原 worktree 转正）。
+> 2026-12-21：`bindfs-passthrough` 源码已迁出 self-ruri，独立仓库为 `labs/projects/bindfs`（分支 `dev-passthrough`，即原 worktree 转正）。
 > 接入 ruri，**沿用"外置二进制"思路**——bindfs 不链入 ruri，而是作为独立
 > 二进制随包分发，由 ruri 在挂载时调用。
 >

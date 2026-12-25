@@ -6,21 +6,21 @@
 #   ./scripts/build-bindfs.sh android # Android 交叉编译（Termux NDK 环境或 on-device）
 #
 # 环境变量：
-#   LIBFUSE_DIR  补丁版 libfuse 源码目录（默认 src/libfuse/v1-android）
+#   LIBFUSE_DIR  补丁版 libfuse 源码目录（默认 projects/libfuse/v1-android）
 #   NDK_CLANG    Android 交叉编译 clang 路径（android 模式必需，
 #                例：$TOOLCHAIN/bin/aarch64-linux-android26-clang）
 #   BUILD_DIR    构建产物根目录（默认 <labs>/build）
 #
 # 产物：
-#   src/bindfs/src/bindfs         # host 版 bindfs（passthrough 框架）
-#   src/bindfs/bindfs-pt-android  # Android 版（android 模式，静态链接 libfuse3.a）
+#   projects/bindfs/src/bindfs         # host 版 bindfs（passthrough 框架）
+#   projects/bindfs/bindfs-pt-android  # Android 版（android 模式，静态链接 libfuse3.a）
 #   build/lf/                     # 补丁版 libfuse 安装前缀（.so + .a + 头文件）
 
 set -euo pipefail
 
 SELF_DIR="$(cd "$(dirname "${0}")/.." && pwd)"
-BINDFS_DIR="${BINDFS_DIR:-$SELF_DIR/src/bindfs}"
-LIBFUSE_DIR="${LIBFUSE_DIR:-$SELF_DIR/src/libfuse/v1-android}"
+BINDFS_DIR="${BINDFS_DIR:-$SELF_DIR/projects/bindfs}"
+LIBFUSE_DIR="${LIBFUSE_DIR:-$SELF_DIR/projects/libfuse/v1-android}"
 BUILD_DIR="${BUILD_DIR:-$SELF_DIR/build}"
 LF_PREFIX="$BUILD_DIR/lf"
 
