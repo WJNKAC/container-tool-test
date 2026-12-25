@@ -10,6 +10,7 @@
 - `src/system-alphabet` ← 独立仓库 `history/repos/systema` 分支 `dev-chroot`（HEAD 7fca214）。
   上游 <https://github.com/system-alphabet/systema>；System A（systemd 风格容器 init），
   chroot 场景开发（degraded boot 语义等），Rust 工程，需 nightly cargo（`different-binary-name` 特性）。
+  Debian 打包（cargo-deb，含 arm64 交叉）见 `docs/SYSTEMA-PACKAGE.md`。
 
 `history/repos/` 下的独立 clone 是 subtree 的源仓库（remote），labs 顶层不再引用嵌套仓库。
 
