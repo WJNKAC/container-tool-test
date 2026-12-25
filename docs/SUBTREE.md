@@ -7,6 +7,9 @@
 - `src/libfuse` ← 独立仓库 `history/repos/libfuse` 标签 `fuse-3.18.3`（HEAD 3dbcfce6）。**实现用文件夹区分**（不用 labs 分支）：
   - `src/libfuse/upstream/` —— upstream 原样，subtree pull 的目标前缀；
   - `src/libfuse/v1-android/` —— 打好 V1 capability 补丁的完整源码副本，构建脚本直接使用它。
+- `src/system-alphabet` ← 独立仓库 `history/repos/systema` 分支 `dev-chroot`（HEAD 7fca214）。
+  上游 <https://github.com/system-alphabet/systema>；System A（systemd 风格容器 init），
+  chroot 场景开发（degraded boot 语义等），Rust 工程，需 nightly cargo（`different-binary-name` 特性）。
 
 `history/repos/` 下的独立 clone 是 subtree 的源仓库（remote），labs 顶层不再引用嵌套仓库。
 

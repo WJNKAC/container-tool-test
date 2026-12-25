@@ -9,6 +9,7 @@ labs/
 ├── src/
 │   ├── ruri/     # subtree：ruri（分支 dev-bindfs-pass-through，含 BINDFS:: 挂载源集成）
 │   ├── bindfs/   # subtree：bindfs（分支 dev-passthrough，含多后端 passthrough 框架）
+│   ├── system-alphabet/ # subtree：systema（分支 dev-chroot，容器 init，degraded boot）
 │   ├── Linuxhub/ # 不入库
 │   └── rurima/   # 不入库
 ├── docs/         # 顶层文档（见下表）
@@ -29,6 +30,11 @@ backend/uid/gid 数值）。
 支持多后端：`v1-android`（MTK bit31 capability + ioctl 注册 backing fd）、
 `v1:<nr>`、`v2-upstream`（kernel ≥5.15，CAP_SYS_ADMIN）、`auto`、`off`。
 配套 libfuse 3.18.3 补丁（`patches/libfuse-v1-capability.patch`）。
+
+**systema**（`src/system-alphabet`）—— System A：systemd 风格的容器 init
+（sysa 管理器 + sysi init 监督 + sysf 单元发现，Rust）。本分支实现 chroot
+场景适配：boot 时 `start_units` 部分失败不再整体退出，管理器以 degraded
+状态继续（对齐上游 systemd 语义）。构建需 nightly cargo。
 
 ## 文档索引
 
