@@ -57,10 +57,12 @@ static DBusConnection *bus(void) {
 }
 
 /* Generic synchronous call: call_at(path, iface, member, type1, val1,
- * ..., DBUS_TYPE_INVALID).  Types and values are interleaved, exactly
- * like dbus_message_append_args_valist expects. */
-static DBusMessage *call_at(DBusConnection *c, const char *path,
-			    const char *iface, const char *member, ...)
+ * ..., DBUS_TYPE_INVALID).  Types and values are interleaved.
+ * NOTE: dbus >= 1.15 has a broken/changed dbus_message_append_args_valist
+ * on some builds; arguments are appended manually via the iterator. */
+static DBusMessage *call_at_q(DBusConnection *c, const char *path,
+			      const char *iface, int quiet,
+			      const char *member, ...)
 {
 	DBusError err;
 	dbus_error_init(&err);
@@ -71,9 +73,38 @@ static DBusMessage *call_at(DBusConnection *c, const char *path,
 	va_list ap;
 	va_start(ap, member);
 	int first = va_arg(ap, int);
-	if (first != DBUS_TYPE_INVALID &&
-	    !dbus_message_append_args_valist(m, first, ap))
-		die("out of memory", NULL);
+	if (first != DBUS_TYPE_INVALID) {
+		DBusMessageIter it;
+		dbus_message_iter_init_append(m, &it);
+		int t = first;
+		while (t != DBUS_TYPE_INVALID) {
+			switch (t) {
+			case DBUS_TYPE_STRING:
+			case DBUS_TYPE_OBJECT_PATH: {
+				char *s = va_arg(ap, char *);
+				if (!dbus_message_iter_append_basic(&it, t, &s))
+					die("out of memory", NULL);
+				break;
+			}
+			case DBUS_TYPE_UINT32: {
+				dbus_uint32_t v = va_arg(ap, dbus_uint32_t);
+				if (!dbus_message_iter_append_basic(&it, t, &v))
+					die("out of memory", NULL);
+				break;
+			}
+			case DBUS_TYPE_BOOLEAN: {
+				int v = va_arg(ap, int);
+				dbus_bool_t b = v ? TRUE : FALSE;
+				if (!dbus_message_iter_append_basic(&it, t, &b))
+					die("out of memory", NULL);
+				break;
+			}
+			default:
+				die("unsupported argument type in call_at", NULL);
+			}
+			t = va_arg(ap, int);
+		}
+	}
 	va_end(ap);
 
 	DBusMessage *r = dbus_connection_send_with_reply_and_block(c, m, -1, &err);
@@ -84,10 +115,17 @@ static DBusMessage *call_at(DBusConnection *c, const char *path,
 			fprintf(stderr, "%s: unit not found\n", prog);
 			exit(3);
 		}
+		if (quiet) {
+			dbus_error_free(&err);
+			return NULL;
+		}
 		die("call failed", &err);
 	}
 	return r;
 }
+
+#define call_at(c_, p_, i_, m_, ...) \
+	call_at_q((c_), (p_), (i_), 0, (m_), ##__VA_ARGS__)
 
 static char *get_unit_path(DBusConnection *c, const char *unit) {
 	DBusMessage *r = call_at(c, MPATH, IFACE, "GetUnit",
@@ -110,8 +148,10 @@ static char *prop_text(DBusConnection *c, const char *upath, const char *prop)
 				 DBUS_TYPE_STRING, prop, DBUS_TYPE_INVALID);
 	DBusMessageIter top, var;
 	char *out = NULL;
-	if (!dbus_message_get_args(r, NULL, DBUS_TYPE_VARIANT, &top,
-				   DBUS_TYPE_INVALID))
+	/* dbus >= 1.16: dbus_message_iter_init returns dbus_bool_t
+	 * (success flag), NOT the type code. */
+	if (!dbus_message_iter_init(r, &top) ||
+	    dbus_message_iter_get_arg_type(&top) != DBUS_TYPE_VARIANT)
 		die("bad property reply", NULL);
 	dbus_message_iter_recurse(&top, &var);
 	switch (dbus_message_iter_get_arg_type(&var)) {
@@ -144,13 +184,15 @@ static char *prop_text(DBusConnection *c, const char *upath, const char *prop)
 static dbus_uint32_t prop_u32(DBusConnection *c, const char *upath,
 			      const char *prop)
 {
-	DBusMessage *r = call_at(c, upath, PROPIF, "Get",
-				 DBUS_TYPE_STRING, UNITIF,
-				 DBUS_TYPE_STRING, prop, DBUS_TYPE_INVALID);
+	DBusMessage *r = call_at_q(c, upath, PROPIF, 1, "Get",
+				   DBUS_TYPE_STRING, UNITIF,
+				   DBUS_TYPE_STRING, prop, DBUS_TYPE_INVALID);
+	if (!r)
+		return 0;	/* property not exposed by the bridge */
 	DBusMessageIter top, var;
 	dbus_uint32_t v = 0;
-	if (!dbus_message_get_args(r, NULL, DBUS_TYPE_VARIANT, &top,
-				   DBUS_TYPE_INVALID))
+	if (!dbus_message_iter_init(r, &top) ||
+	    dbus_message_iter_get_arg_type(&top) != DBUS_TYPE_VARIANT)
 		die("bad property reply", NULL);
 	dbus_message_iter_recurse(&top, &var);
 	switch (dbus_message_iter_get_arg_type(&var)) {
