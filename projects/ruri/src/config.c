@@ -82,6 +82,7 @@ void ruri_init_config(struct RURI_CONTAINER *_Nonnull container)
 	container->container_id = (int)(tm % 86400);
 	container->masked_path[0] = NULL;
 	container->first_init = true;
+	container->joined_existing = false;
 	container->pid_file = NULL;
 	container->timeout = -1.0F;
 	container->enable_seccomp_whitelist = false;

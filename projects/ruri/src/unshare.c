@@ -427,6 +427,13 @@ void ruri_run_unshare_container(struct RURI_CONTAINER *_Nonnull container)
 		unshare_pid = init_unshare_container(container);
 	} else {
 		container->first_init = false;
+		// We are joining an *existing* container via setns(2): after
+		// join_ns() the root is already the container root (setns(NEWNS)
+		// switches the root to the target namespace's root).  This runtime
+		// flag tells try_pivot_root() to short-circuit; ns_pid alone is not
+		// a reliable discriminator here, as mount_rootfs() overwrites it
+		// with our own pid on first boot.
+		container->joined_existing = true;
 		if (!ruri_flag(is_health_check)) {
 			ruri_warn_on_error(1, 0, !ruri_flag(disable_warnings), "{green}Info: joining existing container namespaces (ns_pid %d), mount state is inherited{clear}\\n", container->ns_pid);
 		}

@@ -968,12 +968,17 @@ static int try_pivot_root(const struct RURI_CONTAINER *_Nonnull container)
 {
 	/*
 	 * Try to use pivot_root(2) to change the root directory.
-	 * If container already inited, just chdir() to root directory, and return.
-	 * No fallback method, that's unsafe,
-	 * without even mount ns, you should not enable unshare for container.
+	 * Only short-circuit when *joining* an existing container: after
+	 * join_ns() the root is already the container root (setns(NEWNS)
+	 * switches the root to the target namespace's root).  On first boot we
+	 * MUST pivot_root even though ns_pid > 0 — mount_rootfs() has just
+	 * filled ns_pid with our own pid ("ns_pid = pid_out"), so ns_pid alone
+	 * can never tell the two cases apart.  No fallback method, that's
+	 * unsafe, without even mount ns, you should not enable unshare for
+	 * container.
 	 */
 	ruri_log("{base}ns pid: %d\n", container->ns_pid);
-	if (container->ns_pid > 0) {
+	if (container->ns_pid > 0 && container->joined_existing) {
 		ruri_log("{base}Using setns(2) to change root directory.\n");
 		chdir("/");
 		return 0;

@@ -192,6 +192,12 @@ struct RURI_CONTAINER {
 	char *_Nonnull masked_path[RURI_MAX_MOUNTPOINTS + 2];
 	// First init.
 	bool first_init;
+	// Runtime-only flag: set when this process joined an *existing* unshare
+	// container via setns(2) (join_ns()).  try_pivot_root() relies on it to
+	// distinguish "join" from "first boot", because ns_pid itself is
+	// overwritten with our own pid by mount_rootfs() before pivot_root(2)
+	// runs.  Deliberately NOT persisted in .rurienv / config.
+	bool joined_existing;
 	// pid file.
 	char *_Nullable pid_file;
 	// Timeout for watchdog killer.
