@@ -1,3 +1,6 @@
 projects/Linuxhub
 projects/rurima
 history/
+build/*
+projects/panvk/src/panvk-kbase-android
+
