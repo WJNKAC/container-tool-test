@@ -175,7 +175,6 @@ static void generate_machine_id(int container_id)
 	new_machine_id[7] = '0';
 	// Write machine-id to /etc/machine-id
 	remove("/etc/machine-id");
-	unlink("/etc/machine-id");
 	int machine_id_fd = open("/etc/machine-id", O_WRONLY | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
 	if (machine_id_fd >= 0) {
 		write(machine_id_fd, new_machine_id, 32);
@@ -229,7 +228,6 @@ static void setup_systemd_runtime(struct RURI_CONTAINER *_Nonnull container)
 	mkdir("/run/systemd", S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
 	mkdir("/run/systemd/system", S_IRUSR | S_IWUSR | S_IXUSR | S_IRGRP | S_IWGRP | S_IXGRP | S_IROTH | S_IWOTH | S_IXOTH);
 	remove("/run/systemd/container");
-	unlink("/run/systemd/container");
 	int systemd_container_config_fd = open("/run/systemd/container", O_RDWR | O_CREAT | O_CLOEXEC, S_IRUSR | S_IWUSR);
 	if (systemd_container_config_fd >= 0) {
 		write(systemd_container_config_fd, "ruri", strlen("ruri"));
@@ -283,7 +281,10 @@ static void init_container(struct RURI_CONTAINER *_Nonnull container)
 		proc_mounted = true;
 	}
 	if (!proc_mounted) {
-		container->first_init = true;
+		if (!container->enable_unshare) {
+			// Do dot set first_init for unshare container, as it's already set in ruri_run_unshare_container().
+			container->first_init = true;
+		}
 		ruri_log("{blue}Container is not initialized, initializing...\n");
 		int res = 0;
 		// Mount proc,sys and dev.
@@ -429,7 +430,6 @@ static void init_container(struct RURI_CONTAINER *_Nonnull container)
 			symlink("/dev/null", "/dev/console");
 		}
 		remove("/dev/tty0");
-		unlink("/dev/tty0");
 		symlink("/dev/null", "/dev/tty0");
 		if (ruri_has_dev(tty)) {
 			res = mknod("/dev/tty", S_IFCHR, makedev(5, 0));
@@ -515,7 +515,10 @@ static void init_container(struct RURI_CONTAINER *_Nonnull container)
 			ruri_warn_on_error((res1 == 0 || res2 == 0), true, !ruri_flag(disable_warnings), "{yellow}Warning: Failed to mask %s as read-only.\n", container->masked_path[i]);
 		}
 	} else {
-		container->first_init = false;
+		if (!container->enable_unshare) {
+			// Do dot set first_init for unshare container, as it's already set in ruri_run_unshare_container().
+			container->first_init = false;
+		}
 		ruri_log("{blue}Container is already initialized, skipping initialization.\n");
 	}
 }
@@ -863,7 +866,10 @@ static void mount_rootfs(struct RURI_CONTAINER *_Nonnull container)
 			}
 		}
 		container->ns_pid = container->pid_out;
-		ruri_store_info(container);
+		// We need to store container info after mounting rootfs, as the mount point will cover the container_dir.
+		if (!ruri_flag(just_chroot) && !ruri_flag(no_rurienv)) {
+			ruri_store_info(container);
+		}
 	}
 }
 static void mount_mountpoints(const struct RURI_CONTAINER *_Nonnull container)
@@ -934,9 +940,7 @@ static void copy_qemu_binary(struct RURI_CONTAINER *container)
 			free(qemu_path);
 			ruri_error("{red}Error: container directory path is too long QwQ\n");
 		}
-		unlink(target);
 		remove(target);
-		rmdir(target);
 		int sourcefd = open(qemu_path, O_RDONLY | O_CLOEXEC);
 		if (sourcefd < 0) {
 			ruri_error("{red}Error: failed to open qemu binary QwQ\n");
@@ -1212,7 +1216,10 @@ void ruri_run_chroot_container(struct RURI_CONTAINER *_Nonnull container)
 			copy_qemu_binary(container);
 			// Store container info.
 			if (!container->enable_unshare && !ruri_flag(just_chroot) && !ruri_flag(no_rurienv)) {
-				ruri_store_info(container);
+				// If rootfs_source is set, we already did this after mount_rootfs().
+				if (!container->rootfs_source) {
+					ruri_store_info(container);
+				}
 			}
 			// If `-S` option is set, bind-mount /dev/, /sys/ and /proc/ from host.
 			if (ruri_flag(use_host_runtime) && !ruri_flag(just_chroot)) {
@@ -1284,9 +1291,7 @@ void ruri_run_chroot_container(struct RURI_CONTAINER *_Nonnull container)
 		}
 	}
 	// remove /.ruri_umounted
-	unlink("/.ruri_umounted");
 	remove("/.ruri_umounted");
-	rmdir("/.ruri_umounted");
 	// Mount/create system runtime dir/files.
 	if (!ruri_flag(just_chroot)) {
 		init_container(container);
@@ -1296,7 +1301,6 @@ void ruri_run_chroot_container(struct RURI_CONTAINER *_Nonnull container)
 	// Fix /etc/mtab.
 	if (!ruri_flag(just_chroot)) {
 		remove("/etc/mtab");
-		unlink("/etc/mtab");
 		symlink("/proc/mounts", "/etc/mtab");
 	}
 	// Setup binfmt_misc.
@@ -1436,8 +1440,6 @@ void ruri_run_rootless_chroot_container(struct RURI_CONTAINER *_Nonnull containe
 		sigaddset(&sigs, SIGTTOU);
 		sigprocmask(SIG_BLOCK, &sigs, 0);
 	}
-	// Mount mountpoints.
-	mount_rootfs(container);
 	mount_mountpoints(container);
 	// Copy qemu binary into container.
 	copy_qemu_binary(container);
@@ -1486,13 +1488,10 @@ void ruri_run_rootless_chroot_container(struct RURI_CONTAINER *_Nonnull containe
 		}
 	}
 	// remove /.ruri_umounted
-	unlink("/.ruri_umounted");
 	remove("/.ruri_umounted");
-	rmdir("/.ruri_umounted");
 	// Fix /etc/mtab.
 	if (!ruri_flag(just_chroot)) {
 		remove("/etc/mtab");
-		unlink("/etc/mtab");
 		symlink("/proc/mounts", "/etc/mtab");
 	}
 	// Hide pid.
