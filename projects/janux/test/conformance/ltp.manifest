@@ -1,0 +1,147 @@
+# Curated upstream LTP differential conformance manifest for janux (LTP 20260930)
+# Format: case | mode | expect | reason
+# Modes:  nofakeroot, fakeroot, overlay, robind, ro-root
+# Expect: pass | xfail:<kind>[,<kind>...]  (kinds: tfail, tbrok, tconf, sigsegv, signal, timeout)
+# Note:   xfail:sigsys is forbidden — SIGSYS (159) is always a REGRESSION.
+
+# --- A. Path virtualization / *at / O_PATH / symlinks ---
+openat01         | nofakeroot | pass          |
+open01           | nofakeroot | pass          |
+open03           | nofakeroot | pass          |
+open06           | nofakeroot | pass          |
+open07           | nofakeroot | pass          |
+open13           | nofakeroot | pass          |
+openat201        | nofakeroot | xfail:tfail,tconf | jx_seccomp.c fast-returns ENOSYS for __NR_openat2 (TFAIL on x86_64, TCONF via lapi/openat2.h on arm64)
+openat202        | nofakeroot | xfail:tfail,tconf | jx_seccomp.c fast-returns ENOSYS for __NR_openat2 (TFAIL on x86_64, TCONF via lapi/openat2.h on arm64)
+openat203        | nofakeroot | xfail:tfail,tconf | jx_seccomp.c fast-returns ENOSYS for __NR_openat2 (TFAIL on x86_64, TCONF via lapi/openat2.h on arm64)
+statx02          | nofakeroot | pass          |
+statx03          | nofakeroot | xfail:tbrok   | SIGSYS handler dereferences bad user path without EFAULT guard (child SIGSEGV -> LTP TBROK)
+fstatat01        | nofakeroot | pass          |
+faccessat01      | nofakeroot | pass          |
+faccessat201     | nofakeroot | pass          |
+readlinkat01     | nofakeroot | pass          |
+symlinkat01      | nofakeroot | pass          |
+linkat01         | nofakeroot | pass          |
+renameat201      | nofakeroot | pass          |
+unlinkat01       | nofakeroot | pass          |
+mkdirat01        | nofakeroot | pass          |
+rmdir01          | nofakeroot | pass          |
+mknodat01        | nofakeroot | pass          |
+
+# --- B. cwd / chroot / metadata / xattr / statfs ---
+chdir02          | nofakeroot | pass          |
+chdir04          | nofakeroot | xfail:tbrok   | SIGSYS handler dereferences bad user path without EFAULT guard (child SIGSEGV -> LTP TBROK)
+fchdir01         | nofakeroot | pass          |
+getcwd01         | nofakeroot | xfail:tbrok   | SIGSYS getcwd handler writes to bad user buf without EFAULT guard (child SIGSEGV -> LTP TBROK)
+getcwd02         | nofakeroot | pass          |
+getcwd03         | nofakeroot | pass          |
+chroot01         | fakeroot   | pass          |
+chroot02         | fakeroot   | pass          |
+chroot03         | nofakeroot | xfail:tbrok   | SIGSYS handler dereferences bad user path without EFAULT guard (child SIGSEGV -> LTP TBROK)
+chmod01          | nofakeroot | pass          |
+fchmod01         | nofakeroot | pass          |
+fchmodat01       | nofakeroot | pass          |
+fchmodat02       | nofakeroot | xfail:tbrok   | SIGSYS handler dereferences bad user path without EFAULT guard (child SIGSEGV -> LTP TBROK)
+truncate02       | nofakeroot | pass          |
+ftruncate01      | nofakeroot | pass          |
+utimensat01      | nofakeroot | pass          |
+utime07          | nofakeroot | pass          |
+statfs02         | nofakeroot | pass          |
+fstatfs02        | nofakeroot | pass          |
+setxattr01       | nofakeroot | pass          |
+getxattr01       | fakeroot   | pass          |
+removexattr01    | nofakeroot | pass          |
+removexattr02    | nofakeroot | xfail:tbrok   | SIGSYS handler dereferences bad xattr name/path without EFAULT guard (SIGSEGV -> tst_sig TBROK)
+
+# --- C. Userspace execve / execveat / signals / vfork ---
+execve01         | nofakeroot | pass          |
+execve01         | fakeroot   | pass          |
+execve03         | fakeroot   | xfail:tbrok   | SIGSYS execve handler dereferences bad user path without EFAULT guard (child SIGSEGV -> LTP TBROK)
+execve04         | nofakeroot | xfail:tfail   | userspace ELF loader opens target O_RDONLY and does not enforce ETXTBSY on open-for-write binary
+execve05         | nofakeroot | pass          |
+execve06         | nofakeroot | pass          |
+execveat01       | nofakeroot | pass          |
+execveat02       | nofakeroot | pass          |
+sigaltstack01    | nofakeroot | xfail:tfail   | jx_dispatch.c ignores guest sigaltstack <32 KiB (SIGSTKSZ) to protect SIGSYS arena
+sigaltstack02    | nofakeroot | xfail:tfail   | jx_dispatch.c ignores ss_size <32 KiB as no-op instead of returning ENOMEM for <MINSIGSTKSZ
+rt_sigaction01   | nofakeroot | pass          |
+rt_sigaction02   | nofakeroot | xfail:sigsegv | handle_rt_sigaction_syscall dereferences bad sigaction ptr without EFAULT guard (SIGSEGV)
+rt_sigaction03   | nofakeroot | pass          |
+rt_sigprocmask01 | nofakeroot | pass          |
+rt_sigprocmask02 | nofakeroot | xfail:sigsegv | handle_rt_sigprocmask_syscall dereferences bad sigset ptr without EFAULT guard (SIGSEGV)
+rt_sigsuspend01  | nofakeroot | pass          |
+vfork01          | nofakeroot | pass          |
+vfork02          | nofakeroot | pass          |
+
+# --- D. OverlayFS & dynamic mounts (unprivileged ovl_shim) ---
+openat01         | overlay    | pass          |
+open01           | overlay    | pass          |
+open13           | overlay    | pass          |
+statx02          | overlay    | pass          |
+fstatat01        | overlay    | pass          |
+faccessat01      | overlay    | pass          |
+readlinkat01     | overlay    | pass          |
+symlinkat01      | overlay    | pass          |
+linkat01         | overlay    | pass          |
+renameat201      | overlay    | pass          |
+unlinkat01       | overlay    | pass          |
+mkdirat01        | overlay    | pass          |
+rmdir01          | overlay    | pass          |
+mknodat01        | overlay    | pass          |
+chmod01          | overlay    | pass          |
+fchmodat01       | overlay    | pass          |
+truncate02       | overlay    | pass          |
+getcwd03         | overlay    | pass          |
+removexattr01    | overlay    | pass          |
+execveat01       | overlay    | pass          |
+getdents01       | overlay    | pass          |
+dup01            | nofakeroot | pass          |
+dup01            | overlay    | pass          |
+dup202           | overlay    | pass          |
+dup3_01          | nofakeroot | pass          |
+dup3_01          | overlay    | pass          |
+
+# --- E. :ro bind & --ro-root negative containment (zero host RO tree mutation) ---
+openat01         | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+open01           | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+symlinkat01      | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+linkat01         | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+renameat201      | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+unlinkat01       | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+mkdirat01        | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+mknodat01        | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+chmod01          | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+truncate02       | robind     | pass          | write denied with EROFS and host :ro bind tree untouched
+openat01         | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+open03           | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+linkat01         | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+renameat201      | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+unlinkat01       | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+mkdirat01        | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+chmod01          | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+truncate02       | ro-root    | pass          | write denied with EROFS and --ro-root tree untouched
+
+# --- F. SysV shm/sem & virtual Cred / AF_UNIX ---
+shmget03         | nofakeroot | xfail:tbrok   | jx_sysv.c caps SysV SHM at 1024 slots (< host /proc/sys/kernel/shmmni) hitting ENOSPC in setup
+shmat01          | fakeroot   | pass          |
+shmat04          | nofakeroot | pass          |
+shmdt02          | nofakeroot | pass          |
+shmctl01         | nofakeroot | xfail:tfail   | jx_sysv.c IPC_STAT shm_nattch does not track attachments inherited across untrapped fork()
+shmctl03         | nofakeroot | xfail:tfail   | jx_sysv.c IPC_INFO fixed limits (shmmni=1024) diverge from host passthrough /proc/sys/kernel/shm*
+semget01         | nofakeroot | pass          |
+semop01          | nofakeroot | pass          |
+semop04          | nofakeroot | pass          |
+semctl01         | nofakeroot | pass          |
+semctl03         | nofakeroot | xfail:tbrok   | jx_sysv.c semctl dereferences bad union arg ptr without EFAULT guard (child SIGSEGV -> LTP TBROK)
+getuid01         | nofakeroot | pass          |
+getuid01         | fakeroot   | pass          |
+getuid03         | nofakeroot | pass          |
+setuid01         | nofakeroot | pass          |
+setuid01         | fakeroot   | pass          |
+setuid03         | fakeroot   | pass          |
+setresuid01      | fakeroot   | pass          |
+getgroups01      | nofakeroot | pass          |
+getgroups01      | fakeroot   | pass          |
+bind01           | nofakeroot | pass          |
+bind03           | nofakeroot | pass          |
+connect01        | nofakeroot | xfail:tbrok   | jx_dispatch.c connect dereferences bad sockaddr ptr without EFAULT guard (child SIGSEGV -> LTP TBROK)
