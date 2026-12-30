@@ -271,8 +271,11 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
         ret = handle_mount_setattr_syscall((int)a1, (const char *)a2, (unsigned int)a3,
                                            (const struct k_mount_attr *)a4, (size_t)a5, sc);
         break;
+    case __NR_capget:
+        ret = g_fake_root ? vcred_capget(a1, a2) : sc2(__NR_capget, a1, a2);
+        break;
     case __NR_capset:
-        ret = handle_capset_syscall(a1, a2);
+        ret = g_fake_root ? vcred_capset(a1, a2) : handle_capset_syscall(a1, a2);
         break;
     case __NR_sethostname:
         ret = handle_sethostname_syscall((const char *)a1, a2);
@@ -331,6 +334,8 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
     case __NR_prctl:
         if (a1 == PR_SET_SECCOMP && a2 == SECCOMP_MODE_FILTER) {
             ret = handle_install_guest_bpf(1, 0, (const struct sock_fprog *)a3);
+        } else if (g_fake_root) {
+            ret = handle_prctl_virtual(a1, a2, a3, a4, a5);
         } else if (a1 == PR_CAPBSET_DROP) {
             ret = handle_prctl_capbset_drop(a2);
         } else {

@@ -537,6 +537,7 @@ static void install_seccomp_and_sigsys(void) {
         __NR_fchown, __NR_sendmsg,
         __NR_getuid, __NR_geteuid, __NR_getgid, __NR_getegid,
         __NR_getresuid, __NR_getresgid, __NR_getgroups,
+        __NR_capget, __NR_capset, __NR_prctl,
     };
 
     uint32_t list[128];
@@ -826,7 +827,7 @@ static void install_seccomp_and_sigsys(void) {
     BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_SECCOMP, 0, 2));
     BPF_EMIT(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])));
     BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SECCOMP_MODE_FILTER, 1, 0));
-    BPF_EMIT(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    BPF_EMIT(BPF_STMT(BPF_JMP | BPF_JA, 0)); /* fall through to syscall nr bsearch */
     BPF_EMIT_TRAP_JA();
 #else
     BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_prctl, 0, 8));
@@ -836,7 +837,7 @@ static void install_seccomp_and_sigsys(void) {
     BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PR_SET_SECCOMP, 0, 2));
     BPF_EMIT(BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1])));
     BPF_EMIT(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SECCOMP_MODE_FILTER, 1, 0));
-    BPF_EMIT(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+    BPF_EMIT(BPF_STMT(BPF_JMP | BPF_JA, 0)); /* fall through to syscall nr bsearch */
     BPF_EMIT_TRAP_JA();
 #endif
 

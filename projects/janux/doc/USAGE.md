@@ -287,6 +287,27 @@ fake-root 下客体看到的 `uid=0` 只是 `getuid`/`stat` patch，底层 sysca
 ./janux --no-fake-root ./rootfs /bin/sh
 ```
 
+### 11. fake-root 虚拟凭据与 `sudo` / `su` 提权链
+
+在 `g_fake_root`（默认开启）下，janux 维护一组进程级虚拟凭据（`g_ruid/g_euid/g_suid/g_fsuid`、对应 gid、`g_vgroups`、虚拟 `cap_eff/prm/inh/amb/bset`、`securebits`、虚拟 `no_new_privs`），而不是只 patch `getuid`/`stat`：
+
+- **execve 的 setuid/setgid 位**：在 exec 提交点（地址空间切换、不可回退之后）按 Linux 语义处理 `S_ISUID`/`S_ISGID`——`euid` 变为 inode 属主映射后的客体 uid（宿主真实 uid `g_real_uid` 映射为客体 `0`，属主非 `g_real_uid` 时保留其 uid），`suid/sgid` 同步为新 `euid/egid`（`ruid/rgid` 保持不变，与真 Linux 一致），auxv `AT_UID/AT_EUID/AT_GID/AT_EGID` 同步更新；`euid==0` 时虚拟 capabilities 设为满集。若进程设置了虚拟 `no_new_privs`（`PR_SET_NO_NEW_PRIVS`），exec 跳过 setuid/setgid 提权。
+- **虚拟 `capget`/`capset`**：两者均被 seccomp trap（`g_fake_root` 时生效），读写虚拟 cap 集合，**不调用宿主 `capset`**（宿主进程无真实 capability，调用必 `EPERM`）；`capset` 校验 `effective ⊆ permitted` 与非特权不可扩大 permitted 的约束。
+- **虚拟 `prctl` 能力/特权接口**：`fake_root` 下 BPF 对通用 `prctl` 走 syscall 列表 trap，由 `handle_prctl_virtual` 处理 `PR_GET/SET_NO_NEW_PRIVS`（初始报 `0`，避免 `sudo` 因 janux 安装 seccomp 所需的宿主 `no_new_privs=1` 而拒绝运行）、`PR_CAPBSET_READ/DROP`（操作虚拟 `bset`）、`PR_GET/SET_SECUREBITS`、`PR_CAP_AMBIENT`（`RAISE` 校验 `permitted` 与 `inheritable` 交集）。宿主自身的 `no_new_privs=1` 和 seccomp 始终保留，不会被客体清除。
+- **凭据 setter**：`setuid/setgid/setreuid/setregid/setresuid/setresgid/setfsuid/setfsgid/setgroups` 走虚拟 cred 表；`setgroups` 要求虚拟 `euid==0`（与 CAP_SETGID 对应）。
+
+典型效果：`root` 执行 `su - custom`（`pam_rootok` 因 `getuid()==0` 直接放行、无密码）→ 在 `custom`（`uid=1000`）下执行 `sudo`（rootfs 中 mode `4755`，`stat` 显示属主为客体 root）：exec 时虚拟 `euid` 变为 `0`、`ruid` 保持 `1000`（真 setuid-root 形态），`sudo` 通过 `PR_GET_NO_NEW_PRIVS`/`capget`/`getresuid` 检查后按 `sudoers` 放行（组 `sudo` 默认需密码，输 `custom` 的真实 rootfs 密码；或配置 `NOPASSWD`）→ `sudo -i` 得到 `uid=0(root)` shell，退出后外层 shell 仍是 `uid=1000(custom)`。
+
+**边界与常见坑**：
+1. **`/usr/bin/su` 需要 setuid 位（`4755`）**：非 root 用户解包 rootfs tar 时会把 `su`/`sudo` 的 setuid 位丢掉（解出来变 `0755`）。`su` 若是 `0755`，普通用户跑 `su` 的认证后阶段调 `setgroups` 时虚拟 `euid` 仍是普通用户，会因无 `CAP_SETGID` 报 `su: cannot set groups: Operation not permitted`——这与真 Linux 的非 setuid `su` 行为一致。修复宿主侧文件权限即可：
+   ```sh
+   chmod 4755 /path/to/rootfs/usr/bin/su /path/to/rootfs/usr/bin/sudo
+   ```
+2. **`su` 的密码规则按真 Linux 语义**：初始 root（`getuid()==0`）`su` 到普通用户走 `pam_rootok` 免密；普通用户 `custom` 再 `su` 到 root（或非本账号）由 PAM `pam_unix` 校验目标账号真实密码（`su` 是 setuid-root 只代表它能改 id，不代表绕过 PAM 密码）。想从普通用户免密/凭用户密码提权到 fake root 用 `sudo`。
+3. 宿主侧看到/存储的文件属主仍是真实用户（如 `union`），属主为 `g_real_uid` 的文件在客体 `stat` 里统一显示为 uid `0`。
+4. 审计告警 `sudo: unable to send audit message: Invalid argument` 是非致命告警（Linux audit netlink 不可写），不影响 `sudo` 正常执行。
+5. `/proc/self/status` 中的 `CapEff`/`NoNewPrivs` 字段尚未做虚拟化重写（`capget`/`prctl` 已虚拟化）；多线程 `CLONE_VM` 共享同一组全局 cred 变量（进程级模型），多用户宿主仍不建议使用 fake-root。
+
 ### 编译期特性开关（`-DEXTRA_CFLAGS=...`）
 
 | 开关 | 默认 | 说明 |

@@ -100,6 +100,180 @@ static long vcred_setfs_id(int is_uid, uint32_t v) {
 }
 #endif
 
+/* --- Virtual capabilities, securebits & no_new_privs under g_fake_root ---
+ * Never issue real capset/PR_SET_NO_NEW_PRIVS from guest on behalf of fake-root:
+ * host process has no capabilities and must keep no_new_privs=1 for seccomp.
+ */
+
+static uint64_t vcred_read_cap_field(const struct k_cap_user_data *d, int nwords, int field) {
+    uint64_t v = 0;
+    for (int i = 0; i < nwords; i++) {
+        struct k_cap_user_data w;
+        memcpy(&w, &d[i], sizeof(w));
+        uint32_t val = (field == 0) ? w.effective : (field == 1 ? w.permitted : w.inheritable);
+        v |= ((uint64_t)val) << (32 * i);
+    }
+    return v & JANUX_VCAP_FULL_MASK;
+}
+
+static void vcred_write_cap_fields(struct k_cap_user_data *d, int nwords, uint64_t eff, uint64_t prm, uint64_t inh) {
+    for (int i = 0; i < nwords; i++) {
+        struct k_cap_user_data w;
+        uint32_t e = (uint32_t)(eff >> (32 * i));
+        uint32_t p = (uint32_t)(prm >> (32 * i));
+        uint32_t ih = (uint32_t)(inh >> (32 * i));
+        w.effective = e; w.permitted = p; w.inheritable = ih;
+        memcpy(&d[i], &w, sizeof(w));
+    }
+}
+
+static long vcred_capget(long hdrp, long datap) {
+    if (!hdrp) return -EFAULT;
+    struct k_cap_user_header hdr;
+    memcpy(&hdr, (const void *)hdrp, sizeof(hdr));
+    int nwords;
+    if (hdr.version == K_LINUX_CAPABILITY_VERSION_1) nwords = 1;
+    else if (hdr.version == K_LINUX_CAPABILITY_VERSION_2 || hdr.version == K_LINUX_CAPABILITY_VERSION_3) nwords = 2;
+    else {
+        hdr.version = K_LINUX_CAPABILITY_VERSION_3;
+        memcpy((void *)hdrp, &hdr, sizeof(hdr));
+        return -EINVAL;
+    }
+    if (hdr.pid != 0 && (long)hdr.pid != sc0(__NR_getpid) && (long)hdr.pid != sc0(__NR_gettid)) return -EPERM;
+    if (datap) {
+        struct k_cap_user_data tmp[2];
+        memset(tmp, 0, sizeof(tmp));
+        vcred_write_cap_fields(tmp, nwords, g_vcap_eff, g_vcap_prm, g_vcap_inh);
+        /* Copy nwords * 12 bytes to caller buffer */
+        uint8_t *dst = (uint8_t *)(uintptr_t)datap;
+        const uint8_t *src = (const uint8_t *)tmp;
+        size_t sz = (size_t)nwords * sizeof(struct k_cap_user_data);
+        memcpy(dst, src, sz);
+    }
+    return 0;
+}
+
+static long vcred_capset(long hdrp, long datap) {
+    if (!hdrp) return -EFAULT;
+    struct k_cap_user_header hdr;
+    memcpy(&hdr, (const void *)hdrp, sizeof(hdr));
+    int nwords;
+    if (hdr.version == K_LINUX_CAPABILITY_VERSION_1) nwords = 1;
+    else if (hdr.version == K_LINUX_CAPABILITY_VERSION_2 || hdr.version == K_LINUX_CAPABILITY_VERSION_3) nwords = 2;
+    else {
+        hdr.version = K_LINUX_CAPABILITY_VERSION_3;
+        memcpy((void *)hdrp, &hdr, sizeof(hdr));
+        return -EINVAL;
+    }
+    if (!datap) return -EFAULT;
+    if (hdr.pid != 0 && (long)hdr.pid != sc0(__NR_getpid) && (long)hdr.pid != sc0(__NR_gettid)) return -EPERM;
+
+    struct k_cap_user_data tmp[2];
+    memset(tmp, 0, sizeof(tmp));
+    memcpy(tmp, (const void *)(uintptr_t)datap, (size_t)nwords * sizeof(struct k_cap_user_data));
+    uint64_t neff = vcred_read_cap_field(tmp, nwords, 0);
+    uint64_t nprm = vcred_read_cap_field(tmp, nwords, 1);
+    uint64_t ninh = vcred_read_cap_field(tmp, nwords, 2);
+    /* Linux capset rules: effective must be subset of new permitted; permitted must not add bits
+     * outside old permitted without CAP_SETPCAP. Root (euid==0) under fake-root has CAP_SETPCAP. */
+    if ((neff & ~nprm) != 0) return -EPERM;
+    int has_setpcap = (g_euid == 0) || ((g_vcap_eff >> CAP_SETPCAP) & 1ULL);
+    if (!has_setpcap && (nprm & ~g_vcap_prm) != 0) return -EPERM;
+    if ((ninh & ~(g_vcap_inh | g_vcap_prm)) != 0 && !has_setpcap) return -EPERM;
+    g_vcap_eff = neff;
+    g_vcap_prm = nprm;
+    g_vcap_inh = ninh;
+    return 0;
+}
+
+static long handle_prctl_virtual(long opt, long a2, long a3, long a4, long a5) {
+    switch (opt) {
+    case PR_GET_NO_NEW_PRIVS:
+        if (a2 || a3 || a4 || a5) return -EINVAL;
+        return g_v_no_new_privs;
+    case PR_SET_NO_NEW_PRIVS:
+        if (a2 != 1 || a3 || a4 || a5) return -EINVAL;
+        g_v_no_new_privs = 1;
+        return 0;
+    case PR_CAPBSET_READ:
+        if (a2 < 0 || a2 > 40) return -EINVAL;
+        if (a3 || a4 || a5) return -EINVAL;
+        return (long)((g_vcap_bset >> a2) & 1ULL);
+    case PR_CAPBSET_DROP:
+        if (a2 < 0 || a2 > 40) return -EINVAL;
+        if (a3 || a4 || a5) return -EINVAL;
+        if (g_euid != 0 && !((g_vcap_eff >> CAP_SETPCAP) & 1ULL)) return -EPERM;
+        g_vcap_bset &= ~(1ULL << a2);
+        return 0;
+    case PR_GET_SECUREBITS:
+        if (a2 || a3 || a4 || a5) return -EINVAL;
+        return (long)g_vsecurebits;
+    case PR_SET_SECUREBITS:
+        if (a3 || a4 || a5) return -EINVAL;
+        if (g_euid != 0 && !((g_vcap_eff >> CAP_SETPCAP) & 1ULL)) return -EPERM;
+        g_vsecurebits = (uint32_t)a2;
+        return 0;
+    case PR_CAP_AMBIENT: {
+        if (a5 || a4) return -EINVAL;
+        long sub = a2;
+        long cap = a3;
+        if (sub == PR_CAP_AMBIENT_CLEAR) {
+            if (cap != 0) return -EINVAL;
+            g_vcap_amb = 0;
+            return 0;
+        }
+        if (cap < 0 || cap > 40) return -EINVAL;
+        uint64_t bit = 1ULL << cap;
+        switch (sub) {
+        case PR_CAP_AMBIENT_IS_SET:
+            return (long)((g_vcap_amb >> cap) & 1ULL);
+        case PR_CAP_AMBIENT_RAISE:
+            if ((g_vcap_amb & bit) == 0 && ((g_vcap_prm & bit) == 0 || (g_vcap_inh & bit) == 0)) return -EPERM;
+            g_vcap_amb |= bit;
+            return 0;
+        case PR_CAP_AMBIENT_LOWER:
+            g_vcap_amb &= ~bit;
+            return 0;
+        default:
+            return -EINVAL;
+        }
+    }
+    case PR_SET_SYSCALL_USER_DISPATCH:
+        return -EINVAL;
+    default:
+        return sc5(__NR_prctl, opt, a2, a3, a4, a5);
+    }
+}
+
+/* Apply Linux-like uid/gid/cap transitions on execve commit (S_ISUID/S_ISGID + saved ids + auxv). */
+static void vcred_on_exec(uint32_t mode, uint32_t h_uid, uint32_t h_gid) {
+    if (!g_fake_root) return;
+    if (!g_v_no_new_privs) {
+        if (mode & 04000U) { /* S_ISUID: owner mapped to guest (host real uid -> guest 0) */
+            g_euid = (h_uid == g_real_uid) ? 0U : h_uid;
+            g_fsuid = g_euid;
+        }
+        if (mode & 02000U) { /* S_ISGID */
+            g_egid = (h_gid == g_real_gid) ? 0U : h_gid;
+            g_fsgid = g_egid;
+        }
+    }
+    /* Linux sets saved-ids and fs-ids to the new effective ids on every exec. */
+    g_suid = g_euid;
+    g_sgid = g_egid;
+    g_fsuid = g_euid;
+    g_fsgid = g_egid;
+    g_vcap_inh &= g_vcap_bset;
+    if (g_euid == 0) {
+        g_vcap_prm = JANUX_VCAP_FULL_MASK & g_vcap_bset;
+        g_vcap_eff = g_vcap_prm;
+    } else {
+        g_vcap_prm = 0;
+        g_vcap_eff = 0;
+    }
+    g_vcap_amb = 0;
+}
+
 /* Translate SCM_CREDENTIALS uid/gid under fake-root so GDBus EXTERNAL auth avoids EPERM. */
 static long __attribute__((noinline)) handle_sendmsg(long fd, const struct k_msghdr *msg, long flags) {
     if (!g_fake_root || !msg || !msg->msg_control ||

@@ -126,6 +126,15 @@ static uint32_t g_ruid, g_euid, g_suid, g_fsuid;
 static uint32_t g_rgid, g_egid, g_sgid, g_fsgid;
 static uint32_t g_vgroups[MAX_VGROUPS] = { 0 };
 static int g_nvgroups = 1;
+/* Virtual capability sets (bits 0..40, up to CAP_CHECKPOINT_RESTORE) for g_fake_root. */
+#define JANUX_VCAP_FULL_MASK ((uint64_t)0x1ffffffffffULL)
+static uint64_t g_vcap_eff = JANUX_VCAP_FULL_MASK;
+static uint64_t g_vcap_prm = JANUX_VCAP_FULL_MASK;
+static uint64_t g_vcap_inh = 0;
+static uint64_t g_vcap_amb = 0;
+static uint64_t g_vcap_bset = JANUX_VCAP_FULL_MASK;
+static uint32_t g_vsecurebits = 0;
+static int g_v_no_new_privs = 0;
 
 static volatile int g_exec_lock;
 static volatile int g_altstack_lock;

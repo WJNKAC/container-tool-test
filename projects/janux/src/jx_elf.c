@@ -705,6 +705,7 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
     int cur_unlinked = 0;
     int fd = -1;
     int ifd = -1;
+    uint32_t final_st_mode = 0, final_st_uid = 0, final_st_gid = 0;
 
     if (u_argv) {
         while (u_argv[argc]) {
@@ -824,6 +825,9 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
             if (exec_vpath_is_noexec(cur_vpath, cur_unlinked)) { rc = -EACCES; goto out; }
             rc = exec_check_perm(&st, host_path, 1, cur_unlinked);
             if (rc < 0) goto out;
+            final_st_mode = (uint32_t)st.st_mode;
+            final_st_uid = (uint32_t)st.st_uid;
+            final_st_gid = (uint32_t)st.st_gid;
         } else {
             int nofollow = (depth == 0 && (exec_flags & AT_SYMLINK_NOFOLLOW));
             long sr = sc4(__NR_newfstatat, AT_FDCWD, (long)host_path, (long)&st,
@@ -846,6 +850,9 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
                 rc = -EACCES;
                 goto out;
             }
+            final_st_mode = (uint32_t)st.st_mode;
+            final_st_uid = (uint32_t)st.st_uid;
+            final_st_gid = (uint32_t)st.st_gid;
         }
 
         char hdr[256];
@@ -998,6 +1005,7 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
         net_tcp_on_exec();
         robust_list_reset();
         nix_cache_invalidate();
+        if (g_fake_root) vcred_on_exec(final_st_mode, final_st_uid, final_st_gid);
         unmap_guest_memory();
         close_cloexec_fds();
         reset_guest_signals();
@@ -1034,6 +1042,7 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
     }
     __atomic_store_n(&g_allow_ptrace_attach, allow_ptrace, __ATOMIC_RELEASE);
 
+    if (!unmap_old && g_fake_root) vcred_on_exec(final_st_mode, final_st_uid, final_st_gid);
     uintptr_t sp = build_guest_stack(argc, es->s_argv, envc, es->s_envp,
                                      es->argv_ptrs, es->envp_ptrs,
                                      &main_elf, interp_bias, g_guest_exe);
