@@ -116,19 +116,24 @@ janux 清理宿主环境，只保留必要项并重建客体 `PATH`/`HOME`/`TMPD
 
 janux 在客体 `mount("overlay", ...)` 时进入用户态 overlay 引擎（最多 32 个实例、每层 16 lower；元数据写 `workdir/.jx_wh/`，copy-up 经 `workdir/.jx_cu/` 原子发布）。**必须用裸 `mount(2)` 或 bwrap；util-linux 的 `mount(1)` 当前在 janux 里会报 EACCES。**
 
-在 guest 里执行（以 Devuan rootfs 拆出的 `lowerdir` / `upperdir` / `workdir` 为例）：
+**overlay 的 data 参数（`lowerdir=` / `upperdir=` / `workdir=`）按客体路径解析**，不是宿主路径——须先用 `-b` 把宿主真实目录映射成客体路径，再在参数里引用那个客体路径。
+
+可直接复现的最小 C 探针（在 PC711 Devuan excalibur 上实测通过）：
+
+```c
+/* 把 upper/work 用 -b 映射成客体 /ovl/upper、/ovl/work 后，在 guest 里： */
+mkdir("/ovl/merged", 0755);
+mount("overlay", "/ovl/merged", "overlay", 0,
+      "lowerdir=/,upperdir=/ovl/upper,workdir=/ovl/work");
+/* 读 lower 透出、写新文件进 upper、改 lower 文件触发 copy-up、
+   unlink lower 文件在 workdir/.jx_wh/d_etc/w_issue 生成白化，
+   合并 getdents64 过滤白化项 —— 全部无内核 overlayfs 参与 */
+```
 
 ```sh
-# 把 upper/work/merged 绑进客体，lowerdir 就是客体根 /
-./janux -b "$PWD/upperdir:/ovl/upper" \
-        -b "$PWD/workdir:/ovl/work" \
-        -b "$PWD/merged:/ovl/merged" \
-        ./lowerdir /bin/sh -c '
-  mkdir -p /ovl/merged
-  mount -t overlay overlay \
-    -o lowerdir=/,upperdir=/ovl/upper,workdir=/ovl/work /ovl/merged
-  cat /ovl/merged/etc/os-release
-'
+./janux -b "$PWD/upperdir:/ovl/upper" -b "$PWD/workdir:/ovl/work" \
+        -b "$PWD/probe:/probe" \
+        ./lowerdir /probe/overlay_probe
 ```
 
 或在 guest 里跑真实 `bwrap`（janux 模拟 `bwrap --overlay` / `--tmp-overlay` / `--ro-overlay` 而不碰宿主内核 mount/userns）：
@@ -138,22 +143,46 @@ janux 在客体 `mount("overlay", ...)` 时进入用户态 overlay 引擎（最�
         ./lowerdir bwrap --overlay /ovl/upper /ovl/work ... /bin/sh
 ```
 
-可直接复现的最小 C 探针（在 PC711 Devuan excalibur 上实测通过）：
-
-```c
-mkdir("/ovl/merged", 0755);
-mount("overlay", "/ovl/merged", "overlay", 0,
-      "lowerdir=/,upperdir=/ovl/upper,workdir=/ovl/work");
-/* 读 lower 透出、写新文件进 upper、改 lower 文件触发 copy-up、
-   unlink lower 文件在 workdir/.jx_wh/d_etc/w_issue 生成白化，
-   合并 getdents64 过滤白化项 —— 全部无内核 overlayfs 参与 */
-```
-
 实测宿主侧效果：
 - `upperdir/` 出现新建文件与 copy-up 副本；
 - `workdir/.jx_wh/d_etc/w_issue` 为删除 `/etc/issue` 的白化标记；
 - `lowerdir/` 完全未被修改；
 - 合并目录 readdir 中 `issue` 被隐藏、`hostname`（upper 版）正常出现。
+
+### 8. overlay 作根 + 共享目录用 bind（推荐形态）
+
+CLI `-b` 与客体动态 `mount` 共用一张 `g_dmnt` 挂载表，查找走**最长 guest 前缀优先**。`mount("overlay", "/", ...)` 只把 overlay 设为**兜底根**（`g_dmnt.root_ovl_id`），**不清除表里已注册的 `-b` 条目**——因此 overlay 生效后，`-b` 覆盖的路径（共享目录）依然命中 bind，其余路径落到 overlay 根。这就是「rootfs 用 overlay、共享目录用 bind」的组合方式（PC711 实测通过）。
+
+```sh
+D=/path/to/Devuan/excalibur/janux
+U=$D/overlay/manual/rootfs/upperdir
+W=$D/overlay/manual/rootfs/workdir
+
+# upper/work/共享目录/探针 全部以 -b 注入；rootfs 用只读 base
+./janux -b "$U:/jx_upper" -b "$W:/jx_work" \
+        -b /host/share:/share:ro \      # 共享目录，只读锁（或省略 :ro 为可写）
+        -b /tmp:/probe \
+        "$D/base" /probe/ovlroot
+```
+
+客体里用裸 `mount(2)` 把 overlay 挂到 `/`：
+
+```c
+mount("overlay", "/", "overlay", 0,
+      "lowerdir=/,upperdir=/jx_upper,workdir=/jx_work");
+/* lowerdir=/ 指 CLI 的原始 rootfs（base）；
+   upperdir/workdir 是 -b 映射进来的客体路径 */
+```
+
+实测结果：
+- `/etc/os-release` → Devuan excalibur（overlay lower 透出）；
+- 写 `/OVL_ROOT_NEW` → 落宿主 `upperdir/OVL_ROOT_NEW`，`base/` 未被污染；
+- 读 `/share/note.txt` → 读到 bind 的共享内容（bind 盖在 overlay 根之上）。
+
+要点：
+1. `-b` 与 overlay 挂根**无先后依赖**（`-b` 在启动注册，overlay 在客体运行时挂 `/`）；但 `upperdir`/`workdir` 的 `-b` 必须存在且可写，`workdir` 会被 janux 用来放 `.jx_wh`/`.jx_cu` 元数据，勿与 upperdir 或共享目录重叠；
+2. 共享目录加 `:ro` 即不可绕过只读（`DMNT_LOCK_RDONLY`）；
+3. 依旧只能用裸 `mount(2)` 或 bwrap，`mount(1)` 会 EACCES。
 
 ## 编译 / 测试 / 基准
 
