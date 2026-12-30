@@ -780,6 +780,10 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
 
         if ((fl & O_PATH) || (fl & O_ACCMODE) == O_WRONLY) {
             preopened_fd = (int)sc4(__NR_openat, AT_FDCWD, (long)fd_path, O_RDONLY, 0);
+            if (preopened_fd == -EACCES) {
+                preopened_fd = (int)dac_override_exec_open_retry(fd_path,
+                                  cur_unlinked ? NULL : cur_vpath, O_RDONLY, preopened_fd);
+            }
             if (preopened_fd < 0) {
                 rc = (preopened_fd == -EACCES || (fl & O_ACCMODE) == O_WRONLY) ? -EACCES : preopened_fd;
                 goto out;
@@ -834,6 +838,9 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
             if (nofollow) oflags |= O_NOFOLLOW;
             /* Opened without O_CLOEXEC so close_cloexec_fds() does not close it before load_elf_file */
             fd = (int)sc4(__NR_openat, AT_FDCWD, (long)host_path, oflags, 0);
+            if (fd == -EACCES) {
+                fd = (int)dac_override_exec_open_retry(host_path, cur_vpath, oflags, fd);
+            }
             if (fd < 0) { rc = fd; goto out; }
             if (sc2(__NR_fstat, fd, (long)&st) != 0 || !S_ISREG(st.st_mode) || (st.st_mode & 0111) == 0) {
                 rc = -EACCES;
@@ -943,10 +950,15 @@ static int exec_guest_image(int dirfd, const char *guest_path, char *const *u_ar
 
     if (has_interp) {
         char interp_host[PATH_MAX_LEN];
-        rc = resolve_guest_path(AT_FDCWD, probe_interp, 1, interp_host, sizeof(interp_host), NULL, 0);
+        char interp_vpath[PATH_MAX_LEN];
+        rc = resolve_guest_path(AT_FDCWD, probe_interp, 1, interp_host, sizeof(interp_host),
+                                interp_vpath, sizeof(interp_vpath));
         if (rc >= 0) {
             /* Opened without O_CLOEXEC so close_cloexec_fds() preserves it until load_elf_file */
             ifd = (int)sc4(__NR_openat, AT_FDCWD, (long)interp_host, O_RDONLY, 0);
+            if (ifd == -EACCES) {
+                ifd = (int)dac_override_exec_open_retry(interp_host, interp_vpath, O_RDONLY, ifd);
+            }
             if (ifd < 0) rc = ifd;
         }
         if (rc < 0) goto out;

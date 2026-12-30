@@ -254,6 +254,39 @@ make -C projects/janux clean
 - 普通文件打开时把镜像内字节读入 `memfd` 再返回，因此 `read`/`pread`/`mmap` 等未 trap 调用原生可用；**暂不支持从镜像内 exec 可执行文件**（仅读取/复制/脚本解释请先落入可写目录）。
 - 镜像挂载自动标 `DMNT_RDONLY|DMNT_LOCK_RDONLY` 语义：`open` 可写、`mkdir`/`unlink`/`rename`/`chmod`/`chown`/`truncate`/xattr 写均返回 `-EROFS`，`access(W_OK)` 返回 `-EROFS`。
 
+### 10. fake-root 的 DAC 权限模拟（方案 A：临时放宽属主 mode + 立即恢复）
+
+fake-root 下客体看到的 `uid=0` 只是 `getuid`/`stat` patch，底层 syscall 仍以宿主真实 uid（`g_real_uid`）执行。为了通过 `dpkg` 解包 `0440` conffile（如 sudo 的 `/etc/sudoers.d/README`）后二次 `O_WRONLY` 重开、`chmod` 后写回这类场景，janux 内置了 `CAP_DAC_OVERRIDE` 的近似模拟：
+
+**机制**：当一次宿主 `open/openat/creat`（含动态挂载 special open）、`access/faccessat/faccessat2`、`execve/execveat` 的 ELF 本体 / 已打开 fd / `PT_INTERP` 解释器打开返回 `-EACCES` 时：
+1. 校验防护条件与 Linux `generic_permission` 规则（见下）；
+2. 对目标 inode 执行 `fchmodat`，**只补属主位**（`S_IRUSR`/`S_IWUSR`/`S_IXUSR` 中当前请求所需的最小集合，不加 group/other 位）；
+3. 重新发起**真实的**宿主 `openat` / `faccessat` 调用（不伪造成功返回值）；
+4. **立即**用原 `07777` 掩码把 mode 恢复原值，然后把第 3 步的真实结果返回给客体。fd 的读写权限在 open 时已确定，后续 `read`/`write` 不受恢复后 mode 影响。
+
+**四条硬防护**：
+1. **触发条件严格限定**：仅当 `g_fake_root && g_euid == 0 && ret == -EACCES`（客体 euid 为 0，且宿主返回权限拒绝）时才考虑重试；`seteuid(1000)` 降权后、`-EEXIST`/`EROFS`/`ELOOP` 等其他 errno、`O_PATH` 打开均不触发。
+2. **只读挂载 / EROFS / 设备文件直接跳过**：
+   - 只读按**客体挂载命名空间的 vpath** 判定（`vpath_or_procfd_is_ro` 覆盖 `:ro` bind、`--ro-root`、动态 `DMNT_RDONLY`、`/proc/self/fd` 指向 RO 路径）。即使同一宿主目录同时被 rw 挂到 `/mnt/t`、ro 挂到 `/mnt/ro`，也只跳过 `/mnt/ro` 下的路径。ISO9660/EROFS 镜像挂载同样跳过。只读挂载上的写打开/`access(W_OK)` 仍按 Linux 返回 `EROFS`。
+   - 字符/块设备节点（以及 FIFO、socket）一律不 chmod、不重试。
+   - 底层宿主文件系统本身若是只读，`fchmodat` 会直接失败 `EROFS`，自然终止重试。
+3. **`execve` / `access` 严格对齐 Linux `generic_permission`（对照 v6.6 `fs/namei.c`、`fs/open.c`）**：
+   - 非目录文件的 `X`（`execve`、`access(X_OK)`）：必须至少有一个执行位 `(mode & 0111) != 0`（`S_IXUGO`），否则即使是真 root 也返回 `EACCES`——所以 `0644`/`0440` 文件在 fake root 下 `test -x` / 直接执行照样失败；
+   - `noexec` 挂载上的常规文件 `X` 拒绝；
+   - 目录的 DAC override 允许（如 `0333` 无属主读位的目录可 `open(O_DIRECTORY)` 列出）；
+   - `access`/`faccessat` 只覆盖请求的 `R_OK`/`W_OK`/`X_OK` 位，`F_OK` 不处理；`AT_EACCESS`/`AT_EMPTY_PATH` 透传给宿主 `faccessat2` 做最终判定，绝不“无脑返回 0”。
+4. **外部非属主文件不绕过**：目标 `st_uid` 不等于宿主真实 uid（`g_real_uid`）直接跳过重试（如宿主 `root:root` 的 `/etc/shadow`、`root` 属主的设备），`fchmodat` 对非属主也会返回 `EPERM`。父目录本身缺少搜索权限（`x`）导致路径解析失败的情况也不在重试范围内。
+
+**⚠️ 风险与使用限制（务必阅读）**：
+- **多用户宿主不要使用 fake-root**：chmod 放宽与恢复之间存在极短的 TOCTOU 窗口（同一系统调用内，微秒级）。虽然只放宽属主 `u+` 位（仅放宽到宿主真实用户自己，不放 group/other），但在多用户共享或同 uid 多进程不可信并发的宿主上仍有窗口竞态，**多用户宿主请使用 `--no-fake-root` 或 userns 隔离方案**。
+- **存在极小概率 mode 残留**：正常路径在 open/access 返回后立即恢复 mode；但如果进程恰好在 chmod 与恢复之间被 `SIGKILL`、致命信号硬杀或宿主掉电，目标文件的 mode 会**残留为放宽后的值**。另外若原文件带 setgid 位而真实属主不在对应组，恢复 chmod 时宿主内核可能清掉 setgid 位。
+- **外部不可属的文件无法绕过权限**：非宿主真实 uid 拥有的文件（如 root 所有的外部文件）改不动 mode，依旧 `EACCES`；需要真实完整 root 能力时请在支持的用户命名空间（userns）或真 root 下运行。
+
+```sh
+# 开启 fake-root（默认开启）即可自动生效；关闭 fake-root 则完全不启用：
+./janux --no-fake-root ./rootfs /bin/sh
+```
+
 ### 编译期特性开关（`-DEXTRA_CFLAGS=...`）
 
 | 开关 | 默认 | 说明 |

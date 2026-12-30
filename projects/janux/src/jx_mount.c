@@ -1002,6 +1002,9 @@ static int __attribute__((noinline)) dmnt_try_open_proc_dirfd(
             return 1;
         }
         long r = host_open_with_proc_fallback(p2, flags, mode);
+        if (__builtin_expect(r == -EACCES && g_fake_root && g_euid == 0, 0)) {
+            r = dac_override_open_retry(p2, NULL, flags, mode, r);
+        }
         if (r >= 0 && r < DMNT_DFD_SLOTS) {
             char fd_p[40];
             fmt_proc_fd(fd_p, (int)r);

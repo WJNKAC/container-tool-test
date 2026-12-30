@@ -592,3 +592,99 @@ static long __attribute__((noinline)) host_open_with_proc_fallback(const char *h
     }
     return r;
 }
+
+/* --- fake-root CAP_DAC_OVERRIDE emulation (方案 A: temporary owner-mode widen + immediate restore) ---
+ * Hard guardrails:
+ *  - Trigger ONLY when g_fake_root && g_euid == 0 && orig_ret == -EACCES.
+ *  - NEVER touch read-only binds/mounts (:ro, --ro-root, DMNT_RDONLY), ISO9660/EROFS image mounts,
+ *    or host read-only paths. Device nodes (and FIFO/socket) are never chmod'd.
+ *  - Only inodes owned by the real host uid (st_uid == g_real_uid) are eligible; kernel chmod
+ *    enforces ownership anyway. Minimal S_IRUSR/S_IWUSR/S_IXUSR bits are widened (owner only).
+ *  - Linux generic_permission parity: non-directory X override requires at least one S_IXUGO (0111)
+ *    bit, and noexec mounts reject X. Retry re-issues the real syscall and restores exact 07777 mode
+ *    immediately, returning the real syscall result (never a blind success).
+ */
+static int dac_override_precheck(const char *hpath, const char *vpath, long orig_ret) {
+    if (!g_fake_root || g_euid != 0 || orig_ret != -EACCES) return 0;
+    if (!hpath || !hpath[0]) return 0;
+    /* Judge read-only strictly by the guest mount namespace (vpath), not host path prefix:
+     * the same host dir may be bound rw at one guest mountpoint and ro at another. A genuinely
+     * read-only backing filesystem also makes fchmodat fail with -EROFS before any retry. */
+    if (vpath && vpath[0]) {
+        if (vpath_or_procfd_is_ro(vpath, c_strlen(vpath))) return 0;
+        if (img_active() && img_is_vpath(vpath, c_strlen(vpath))) return 0;
+    }
+    return 1;
+}
+
+static long dac_override_open_inner(int hdirfd, const char *hpath, const char *vpath,
+                                    long oflags, long mode, long req_mask, long orig_ret) {
+    if (oflags & O_PATH) return orig_ret; /* O_PATH bypasses leaf DAC on Linux */
+    if (!dac_override_precheck(hpath, vpath, orig_ret)) return orig_ret;
+    struct stat st;
+    long sr = sc4(__NR_newfstatat, hdirfd, (long)hpath, (long)&st,
+                  (oflags & O_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0);
+    if (sr < 0) return orig_ret;
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) return orig_ret;
+    if (st.st_uid != g_real_uid) return orig_ret;
+    req_mask &= (R_OK | W_OK | X_OK);
+    if (req_mask == 0) return orig_ret;
+    if ((req_mask & X_OK) && !S_ISDIR(st.st_mode)) {
+        if ((st.st_mode & 0111) == 0) return orig_ret;
+        if (exec_vpath_is_noexec(vpath, 0)) return orig_ret;
+    }
+    mode_t add = 0;
+    if (req_mask & R_OK) add |= 0400; /* S_IRUSR */
+    if (req_mask & W_OK) add |= 0200; /* S_IWUSR */
+    if (req_mask & X_OK) add |= 0100; /* S_IXUSR */
+    mode_t oldm = st.st_mode & 07777U;
+    if ((oldm & add) == add) return orig_ret;
+    if (sc3(__NR_fchmodat, hdirfd, (long)hpath, (long)(oldm | add)) < 0) return orig_ret;
+    long r = sc4(__NR_openat, hdirfd, (long)hpath, oflags, mode);
+    (void)sc3(__NR_fchmodat, hdirfd, (long)hpath, (long)oldm);
+    return r;
+}
+
+static long __attribute__((noinline)) dac_override_open_retry(const char *hpath, const char *vpath,
+                                                              long oflags, long mode, long orig_ret) {
+    long req_mask;
+    int acc = (int)(oflags & O_ACCMODE);
+    if (acc == O_WRONLY) req_mask = W_OK;
+    else if (acc == O_RDWR) req_mask = R_OK | W_OK;
+    else req_mask = R_OK;
+    if (oflags & O_TRUNC) req_mask |= W_OK;
+    return dac_override_open_inner(AT_FDCWD, hpath, vpath, oflags, mode, req_mask, orig_ret);
+}
+
+/* execve PT_INTERP / ELF / preopened fd O_RDONLY retry: Linux open_exec semantics (MAY_READ|MAY_EXEC). */
+static long __attribute__((noinline)) dac_override_exec_open_retry(const char *hpath, const char *vpath,
+                                                                   long oflags, long orig_ret) {
+    return dac_override_open_inner(AT_FDCWD, hpath, vpath, oflags, 0, R_OK | X_OK, orig_ret);
+}
+
+static long __attribute__((noinline)) dac_override_access_retry(const char *hpath, const char *vpath,
+                                                                long mode, long flags, long orig_ret) {
+    long req_mask = mode & (R_OK | W_OK | X_OK);
+    if (req_mask == 0) return orig_ret; /* F_OK only checks existence */
+    if (!dac_override_precheck(hpath, vpath, orig_ret)) return orig_ret;
+    struct stat st;
+    long sr = sc4(__NR_newfstatat, AT_FDCWD, (long)hpath, (long)&st,
+                  (flags & AT_SYMLINK_NOFOLLOW) ? AT_SYMLINK_NOFOLLOW : 0);
+    if (sr < 0) return orig_ret;
+    if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) return orig_ret;
+    if (st.st_uid != g_real_uid) return orig_ret;
+    if ((req_mask & X_OK) && !S_ISDIR(st.st_mode)) {
+        if ((st.st_mode & 0111) == 0) return orig_ret;
+        if (exec_vpath_is_noexec(vpath, 0)) return orig_ret;
+    }
+    mode_t add = 0;
+    if (req_mask & R_OK) add |= 0400;
+    if (req_mask & W_OK) add |= 0200;
+    if (req_mask & X_OK) add |= 0100;
+    mode_t oldm = st.st_mode & 07777U;
+    if ((oldm & add) == add) return orig_ret;
+    if (sc3(__NR_fchmodat, AT_FDCWD, (long)hpath, (long)(oldm | add)) < 0) return orig_ret;
+    long r = host_faccessat_compat(AT_FDCWD, hpath, mode, flags, 0);
+    (void)sc3(__NR_fchmodat, AT_FDCWD, (long)hpath, (long)oldm);
+    return host_access_fallback(hpath, mode, r);
+}

@@ -8,6 +8,8 @@ static int strip_rootfs_prefix(const char *host, char *out, size_t out_sz);
 static const char *proc_strip_self_prefix(const char *p, int allow_tid);
 static long host_linkat_or_copy(const char *src, const char *dst, long flags);
 static void sigsys_handler(int sig, siginfo_t *info, void *ucontext);
+static int exec_vpath_is_noexec(const char *vpath, int is_unlinked_fd);
+static long host_faccessat_compat(int dirfd, const char *hpath, long mode, long flags, int by_fd);
 static int img_register_host_guest(const char *host, const char *guest, int force_ro);
 static int resolve_guest_path_slot(int dirfd, const char *guest_path, int flags,
                                    char *host_out, size_t host_sz,

@@ -345,7 +345,8 @@ static long __attribute__((noinline)) handle_open_syscall(int dirfd, const char 
                      (((flags & O_ACCMODE) != O_RDONLY) || ((flags & (O_CREAT | O_TRUNC | O_APPEND)) != 0));
     int check_ro = want_write && (dyn_on || __builtin_expect(g_has_ro_binds, 0));
     int need_vp = vinput_is_enabled() || vusb_is_enabled() || vtty_is_enabled() ||
-                  dyn_on || vuser_on || __builtin_expect(check_ro, 0);
+                  dyn_on || vuser_on || __builtin_expect(check_ro, 0) ||
+                  __builtin_expect(g_fake_root && g_euid == 0, 0);
 
     if (follow && !(flags & O_PATH) && !__builtin_expect(ovl_on && want_write, 0)) {
         int op_dfd = AT_FDCWD;
@@ -360,7 +361,8 @@ static long __attribute__((noinline)) handle_open_syscall(int dirfd, const char 
                 if (flags & O_CREAT) nix_cache_invalidate_path(p1);
                 return ret;
             }
-            if (ret != -ELOOP && !((flags & O_DIRECTORY) && ret == -ENOTDIR)) {
+            if (ret != -ELOOP && !((flags & O_DIRECTORY) && ret == -ENOTDIR) &&
+                !(ret == -EACCES && g_fake_root && g_euid == 0)) {
                 return ret;
             }
             /* Leaf is a symlink -> fall through to full RP_FOLLOW */
@@ -398,7 +400,11 @@ static long __attribute__((noinline)) handle_open_syscall(int dirfd, const char 
                     if (__builtin_expect(ovl_on, 0)) ovl_on_open_fd((int)ret, p2);
                     return ret;
                 }
-                ret = host_open_with_proc_fallback(p1, leaf_pass ? flags : (flags | O_NOFOLLOW), mode);
+                long eff_flags = leaf_pass ? flags : (flags | O_NOFOLLOW);
+                ret = host_open_with_proc_fallback(p1, eff_flags, mode);
+                if (__builtin_expect(ret == -EACCES && g_fake_root && g_euid == 0, 0)) {
+                    ret = dac_override_open_retry(p1, p2, eff_flags, mode, ret);
+                }
                 dir_cache_commit_pending(sc, ret);
                 if (ret >= 0) {
                     if (__builtin_expect(dyn_on, 0)) dmnt_record_open_fd((int)ret, p1, p2);
@@ -452,6 +458,9 @@ static long __attribute__((noinline)) handle_open_syscall(int dirfd, const char 
             return ret;
         }
         ret = host_open_with_proc_fallback(p1, flags, mode);
+        if (__builtin_expect(ret == -EACCES && g_fake_root && g_euid == 0, 0)) {
+            ret = dac_override_open_retry(p1, p2, flags, mode, ret);
+        }
     }
     if (ret >= 0) {
         if (__builtin_expect(dyn_on, 0)) dmnt_record_open_fd((int)ret, p1, p2);
@@ -676,7 +685,16 @@ static long __attribute__((noinline)) handle_access_syscall(int dirfd, const cha
                 return -EROFS;
             }
         }
-        return host_faccessat_compat(dirfd, "", mode, flags, 1);
+        long br = host_faccessat_compat(dirfd, "", mode, flags, 1);
+        if (__builtin_expect(br == -EACCES && g_fake_root && g_euid == 0, 0) &&
+            !(flags & AT_SYMLINK_NOFOLLOW)) {
+            char fdpath[64];
+            fmt_proc_fd(fdpath, dirfd);
+            const char *vp = NULL;
+            if (get_base_vpath(dirfd, p2, PATH_MAX_LEN, p1, PATH_MAX_LEN) == 0) vp = p2;
+            br = dac_override_access_retry(fdpath, vp, mode, flags & ~(long)AT_EMPTY_PATH, br);
+        }
+        return br;
     }
     if (mode == F_OK && !(flags & AT_SYMLINK_NOFOLLOW)) {
         int op_dfd = AT_FDCWD;
@@ -704,14 +722,19 @@ static long __attribute__((noinline)) handle_access_syscall(int dirfd, const cha
     }
     int nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
     int rflags = (!nofollow ? RP_FOLLOW : 0) | RP_EXIST;
+    int acc_vp = check_ro || __builtin_expect(g_fake_root && g_euid == 0, 0);
     int rc = resolve_guest_path_slot(dirfd, path, rflags, p1, PATH_MAX_LEN,
-                                     check_ro ? p2 : NULL, check_ro ? PATH_MAX_LEN : 0, sc);
+                                     acc_vp ? p2 : NULL, acc_vp ? PATH_MAX_LEN : 0, sc);
     if (rc < 0) return rc;
     if (__builtin_expect(check_ro, 0)) {
         long ro = check_access_w_ro(p1, p2, nofollow);
         if (ro < 0) return ro;
     }
-    return host_access_fallback(p1, mode, host_faccessat_compat(AT_FDCWD, p1, mode, flags, 0));
+    long hr = host_access_fallback(p1, mode, host_faccessat_compat(AT_FDCWD, p1, mode, flags, 0));
+    if (__builtin_expect(hr == -EACCES && g_fake_root && g_euid == 0, 0)) {
+        hr = dac_override_access_retry(p1, acc_vp ? p2 : NULL, mode, flags, hr);
+    }
+    return hr;
 }
 
 static long __attribute__((noinline)) handle_chroot_syscall(const char *path, char *p1, char *p2,
