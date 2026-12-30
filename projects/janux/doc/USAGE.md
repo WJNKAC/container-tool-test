@@ -8,8 +8,8 @@
 
 ```sh
 janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... \
-      [--append-path <guest_dir>]... [-b host[:guest[:ro|:rw]]]... \
-      <rootfs_dir> <guest_cmd> [args...]
+      [--append-path <guest_dir>]... [-e KEY[=VALUE]]... [--pass-env] \
+      [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]
 ```
 
 最小例子：
@@ -28,7 +28,10 @@ janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... \
 | `--user <name>` | 以客体 `/etc/passwd` 中的用户名身份运行（只接受合法用户名），配合 `--no-fake-root` 使用 |
 | `--ro-root` | 把客体 `/` 和所有 `-b` 挂载设为只读（`DMNT_RDONLY`）；`/proc` `/sys` `/dev` `/dev/shm` 保持可写 |
 | `-w <guest_path>` | 在 `--ro-root` 下开一个可写白名单路径（可重复，最多 128 个；会解析符号链接） |
-| `--append-path <guest_dir>` | 追加一个客体绝对路径到 `PATH`（可重复，按顺序、去重、去尾部斜杠）。**janux 默认丢弃宿主 `PATH`**；仅 `-b` 不改变 `PATH` |
+| `--append-path <guest_dir>` | 追加一个客体绝对路径到默认 `PATH`（可重复，按顺序、去重、去尾部斜杠）。**janux 默认丢弃宿主 `PATH`**；仅 `-b` 不改变 `PATH`；显式 `-e PATH=...` 时不再套用默认 `PATH` |
+| `-e KEY=VALUE` / `--env KEY=VALUE` / `--setenv KEY=VALUE` / `--env=KEY=VALUE` | 显式设置客体环境变量（单参数 `KEY=VALUE` 格式，可重复，同名后者覆盖前者）。优先级高于默认重建值，也能设置默认被剥离的变量（如 `PATH`、`HOME`、`LD_LIBRARY_PATH`）。`KEY=` 表示设为空字符串 |
+| `-e KEY`（无 `=`） | 从宿主环境继承 `KEY` 的当前值并放行（即使它属于默认剥离名单如 `LD_*`/`PATH`）；宿主未设置该变量则忽略 |
+| `--pass-env` | **全量直通宿主环境变量**，跳过默认剥离过滤；仍受 `-e` 显式覆盖，且只对缺失的 `PATH`/`HOME`/`TMPDIR`/`TERM` 补默认值 |
 | `-b host[:guest[:ro\|:rw]]` | 用户态 bind 挂载（可重复）：`host` 是宿主源，`guest` 省略时等于 `host`；`:ro` 是不可突破的只读锁（`DMNT_LOCK_RDONLY`，客体 remount/mount_setattr 无法清除，`-EPERM`），`:rw` 默认。若 `host` 是 ISO9660/EROFS 镜像文件，自动作为**只读镜像目录**挂载（见用例 9） |
 | `--` | 结束选项解析，后面全部作为客体命令 |
 
@@ -36,7 +39,41 @@ janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... \
 
 ## 环境变量
 
-janux 清理宿主环境，只保留必要项并重建客体 `PATH`/`HOME`/`TMPDIR` 等。运行时识别的环境变量：
+### 默认行为（不加 `-e`/`--pass-env`）
+
+janux 对宿主环境做卫生过滤后透传其余变量：
+
+- **默认剥离**：`PATH`、`HOME`、`TMPDIR`、`TMP`、`TEMP`、`LD_*`（防宿主动态库污染客体加载器）、`NIX_*`、`ANDROID_*`、`BOOTCLASSPATH`、`DEX2OATBOOTCLASSPATH`、`SYSTEMSERVERCLASSPATH`、`STANDALONE_SYSTEMSERVER_JARS`；`--user <name>` 时额外剥离宿主 `USER`/`LOGNAME`。
+- **默认补入**：`PATH`（默认 `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`，可用 `--append-path` 追加）、`HOME=/root`（或 `--user` 的 `/home/<name>`）、`TMPDIR=/tmp`；`TERM`/`USER` 缺失时补 `TERM=xterm-256color`、`USER`。
+- **本来就透传的变量**：不在上述名单里的宿主变量（如 `LANG`、`LC_*`、`TZ`、代理变量等）默认就会传给客体。
+
+### 直通/覆盖选项与优先级
+
+优先级从高到低：**显式 `-e`/`--env`/`--setenv` > `--pass-env` 放行的宿主变量 / 默认未剥离透传的宿主变量 > janux 默认重建值**。同一变量名在客体 `envp` 中保证只有一份（`getenv` 不会读到重复项）。
+
+```sh
+# 1) 只放行单个通常被剥离的变量（如让客体用指定动态库目录）
+./janux -e LD_LIBRARY_PATH=/opt/mylib ./rootfs /opt/bin/prog
+
+# 2) 覆盖 PATH / HOME（--append-path 只作用于默认 PATH，显式 -e PATH 完全接管）
+./janux -e PATH=/opt/tools/bin:/usr/bin:/bin -e HOME=/work ./rootfs /bin/sh
+
+# 3) KEY 不带 '='：从宿主环境取值直通（宿主没设就不传）；KEY= 则是传空串
+export MY_TOKEN=secret123
+./janux -e MY_TOKEN -e EMPTY_OK= ./rootfs /bin/sh -c 'echo "$MY_TOKEN"; env | grep EMPTY_OK'
+
+# 4) 全量直通宿主环境（含宿主 PATH、LD_LIBRARY_PATH、代理变量等），但单独覆盖 PATH
+./janux --pass-env ./rootfs /usr/bin/env
+./janux --pass-env -e PATH=/usr/bin:/bin ./rootfs /usr/bin/env
+
+# 5) 注意：-e 后面必须是单个参数 KEY=VALUE；值含空格/等号由 shell 引号包住即可
+./janux -e 'MSG=hello world' -e 'SPECIAL=a=b=c' ./rootfs /usr/bin/env | grep -E '^(MSG|SPECIAL)='
+```
+
+边界说明：
+- `-e` 仅影响**初始**客体进程的 `envp`；客体内部后续 `execve` 传什么 `envp` 由客体程序自己决定。
+- `-e` 的变量名校验非空且不含控制字符/`=`；`--env=...` 形式必须写全 `KEY=VALUE`（继承宿主值请用 `-e KEY`）。
+- janux 运行时自身识别的宿主开关变量：
 
 | 变量 | 说明 |
 |---|---|

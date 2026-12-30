@@ -158,6 +158,40 @@ static void probe_memfd_caps(void) {
     (void)sc1(__NR_close, fd);
 }
 
+#define MAX_EXPLICIT_ENV 4096
+
+static size_t env_key_len(const char *s) {
+    size_t n = 0;
+    while (s[n] && s[n] != '=') n++;
+    return n;
+}
+
+static int env_list_index_of(char **list, int n, const char *key, size_t klen) {
+    for (int i = 0; i < n; i++) {
+        if (c_strncmp(list[i], key, klen) == 0 && list[i][klen] == '=') return i;
+    }
+    return -1;
+}
+
+/* Validate a KEY or KEY=VALUE spec; sets *eq_out to the '=' position or NULL. */
+static int parse_env_spec(const char *spec, const char **eq_out) {
+    if (!spec || !spec[0] || spec[0] == '=') return 0;
+    for (size_t i = 0; spec[i]; i++) {
+        unsigned char c = (unsigned char)spec[i];
+        if (spec[i] == '=') { *eq_out = spec + i; return 1; }
+        if (c < 0x20 || c == 0x7f) return 0;
+    }
+    *eq_out = NULL;
+    return 1;
+}
+
+static const char *find_host_env(char **envp, const char *key, size_t klen) {
+    for (int i = 0; envp[i]; i++) {
+        if (c_strncmp(envp[i], key, klen) == 0 && envp[i][klen] == '=') return envp[i];
+    }
+    return NULL;
+}
+
 void c_main(unsigned long *init_sp) {
     int argc = (int)init_sp[0];
     char **argv = (char **)(init_sp + 1);
@@ -179,6 +213,9 @@ void c_main(unsigned long *init_sp) {
 
     const char *guest_user = NULL;
     int ro_root = 0;
+    int pass_all_env = 0;
+    const char *explicit_env[MAX_EXPLICIT_ENV];
+    int n_explicit_env = 0;
     const char *ro_writables[MAX_RO_WRITABLES];
     int n_ro_writables = 0;
     char path_env[PATH_MAX_LEN] = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
@@ -216,6 +253,50 @@ void c_main(unsigned long *init_sp) {
         } else if (c_strcmp(argv[argi], "-b") == 0 && argi + 1 < argc) {
             add_bind_mount(argv[argi + 1]);
             argi += 2;
+        } else if (c_strcmp(argv[argi], "--pass-env") == 0) {
+            pass_all_env = 1;
+            argi++;
+        } else if ((c_strcmp(argv[argi], "-e") == 0 || c_strcmp(argv[argi], "--env") == 0 ||
+                    c_strcmp(argv[argi], "--setenv") == 0) && argi + 1 < argc) {
+            const char *spec = argv[argi + 1];
+            const char *eq = NULL;
+            if (!parse_env_spec(spec, &eq)) {
+                write_str(2, "janux: invalid env spec (expected KEY=VALUE or KEY)\n");
+                sc1(__NR_exit_group, 2);
+            }
+            const char *entry = spec;
+            size_t klen = eq ? (size_t)(eq - spec) : c_strlen(spec);
+            if (!eq) {
+                entry = find_host_env(envp, spec, klen);
+                if (!entry) { argi += 2; continue; }
+            }
+            int idx = env_list_index_of((char **)explicit_env, n_explicit_env, entry, klen);
+            if (idx >= 0) {
+                explicit_env[idx] = entry;
+            } else {
+                if (n_explicit_env >= MAX_EXPLICIT_ENV) die("too many -e/--env variables", 0);
+                explicit_env[n_explicit_env++] = entry;
+            }
+            argi += 2;
+        } else if (c_strncmp(argv[argi], "--env=", 6) == 0) {
+            const char *spec = argv[argi] + 6;
+            const char *eq = NULL;
+            if (!parse_env_spec(spec, &eq)) {
+                write_str(2, "janux: invalid --env= spec (expected --env=KEY=VALUE)\n");
+                sc1(__NR_exit_group, 2);
+            }
+            if (!eq) {
+                write_str(2, "janux: --env= requires KEY=VALUE (use '-e KEY' to inherit from host)\n");
+                sc1(__NR_exit_group, 2);
+            }
+            size_t klen = (size_t)(eq - spec);
+            int idx = env_list_index_of((char **)explicit_env, n_explicit_env, spec, klen);
+            if (idx >= 0) explicit_env[idx] = spec;
+            else {
+                if (n_explicit_env >= MAX_EXPLICIT_ENV) die("too many -e/--env variables", 0);
+                explicit_env[n_explicit_env++] = spec;
+            }
+            argi++;
         } else if (c_strcmp(argv[argi], "--") == 0) {
             argi++;
             break;
@@ -230,7 +311,7 @@ void c_main(unsigned long *init_sp) {
     }
 #endif
     if (argc - argi < 2) {
-        write_str(2, "usage: janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [--append-path <guest_dir>]... [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]\n");
+        write_str(2, "usage: janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [--append-path <guest_dir>]... [-e KEY[=VALUE]]... [--pass-env] [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]\n");
         sc1(__NR_exit_group, 2);
     }
 
@@ -325,7 +406,12 @@ void c_main(unsigned long *init_sp) {
         memcpy(home_env, "HOME=/root", 11);
         memcpy(user_env, "USER=root", 10);
     }
-    int has_term = 0, has_user = 0;
+    /* Explicit -e/--env entries take highest precedence and are placed first. */
+    for (int i = 0; i < n_explicit_env; i++) {
+        if (ge >= MAX_EXEC_ENVS - 16) die("initial environment too large", -E2BIG);
+        guest_env[ge++] = (char *)explicit_env[i];
+    }
+    int explicit_len = ge;
     for (int i = 0; envp[i]; i++) {
 #if JANUX_ENABLE_TEST_HOOKS
         if (c_strcmp(envp[i], "ORONIX_TEST_FORCE_EXECMOD_FALLBACK=1") == 0) g_test_force_execmod = 1;
@@ -334,32 +420,35 @@ void c_main(unsigned long *init_sp) {
             int allow = (envp[i][27] == '1' && envp[i][28] == '\0');
             __atomic_store_n(&g_allow_ptrace_attach, allow, __ATOMIC_RELEASE);
         }
-        if (c_strncmp(envp[i], "PATH=", 5) == 0) continue;
-        if (c_strncmp(envp[i], "HOME=", 5) == 0) continue;
-        if (c_strncmp(envp[i], "TMPDIR=", 7) == 0) continue;
-        if (c_strncmp(envp[i], "TMP=", 4) == 0) continue;
-        if (c_strncmp(envp[i], "TEMP=", 5) == 0) continue;
-        if (c_strncmp(envp[i], "LD_", 3) == 0) continue;
-        if (c_strncmp(envp[i], "NIX_", 4) == 0) continue;
-        if (c_strncmp(envp[i], "ANDROID_", 8) == 0) continue;
-        if (c_strncmp(envp[i], "BOOTCLASSPATH=", 14) == 0) continue;
-        if (c_strncmp(envp[i], "DEX2OATBOOTCLASSPATH=", 21) == 0) continue;
-        if (c_strncmp(envp[i], "SYSTEMSERVERCLASSPATH=", 22) == 0) continue;
-        if (c_strncmp(envp[i], "STANDALONE_SYSTEMSERVER_JARS=", 29) == 0) continue;
-        if (guest_user && (c_strncmp(envp[i], "USER=", 5) == 0 || c_strncmp(envp[i], "LOGNAME=", 8) == 0)) continue;
-        if (c_strncmp(envp[i], "TERM=", 5) == 0) has_term = 1;
-        if (c_strncmp(envp[i], "USER=", 5) == 0) has_user = 1;
+        size_t kl = env_key_len(envp[i]);
+        if (envp[i][kl] != '=') continue;
+        if (env_list_index_of(guest_env, explicit_len, envp[i], kl) >= 0) continue;
+        if (!pass_all_env) {
+            if (c_strncmp(envp[i], "PATH=", 5) == 0) continue;
+            if (c_strncmp(envp[i], "HOME=", 5) == 0) continue;
+            if (c_strncmp(envp[i], "TMPDIR=", 7) == 0) continue;
+            if (c_strncmp(envp[i], "TMP=", 4) == 0) continue;
+            if (c_strncmp(envp[i], "TEMP=", 5) == 0) continue;
+            if (c_strncmp(envp[i], "LD_", 3) == 0) continue;
+            if (c_strncmp(envp[i], "NIX_", 4) == 0) continue;
+            if (c_strncmp(envp[i], "ANDROID_", 8) == 0) continue;
+            if (c_strncmp(envp[i], "BOOTCLASSPATH=", 14) == 0) continue;
+            if (c_strncmp(envp[i], "DEX2OATBOOTCLASSPATH=", 21) == 0) continue;
+            if (c_strncmp(envp[i], "SYSTEMSERVERCLASSPATH=", 22) == 0) continue;
+            if (c_strncmp(envp[i], "STANDALONE_SYSTEMSERVER_JARS=", 29) == 0) continue;
+            if (guest_user && (c_strncmp(envp[i], "USER=", 5) == 0 || c_strncmp(envp[i], "LOGNAME=", 8) == 0)) continue;
+        }
         if (ge >= MAX_EXEC_ENVS - 8) die("initial environment too large", -E2BIG);
         guest_env[ge++] = envp[i];
     }
-    guest_env[ge++] = path_env;
-    guest_env[ge++] = home_env;
-    guest_env[ge++] = tmp_env;
-    if (!has_term) guest_env[ge++] = term_env;
+    if (env_list_index_of(guest_env, ge, "PATH", 4) < 0) guest_env[ge++] = path_env;
+    if (env_list_index_of(guest_env, ge, "HOME", 4) < 0) guest_env[ge++] = home_env;
+    if (env_list_index_of(guest_env, ge, "TMPDIR", 6) < 0) guest_env[ge++] = tmp_env;
+    if (env_list_index_of(guest_env, ge, "TERM", 4) < 0) guest_env[ge++] = term_env;
     if (guest_user) {
-        guest_env[ge++] = user_env;
-        guest_env[ge++] = logname_env;
-    } else if (!has_user && g_fake_root) {
+        if (env_list_index_of(guest_env, ge, "USER", 4) < 0) guest_env[ge++] = user_env;
+        if (env_list_index_of(guest_env, ge, "LOGNAME", 7) < 0) guest_env[ge++] = logname_env;
+    } else if (g_fake_root && env_list_index_of(guest_env, ge, "USER", 4) < 0) {
         guest_env[ge++] = user_env;
     }
     guest_env[ge] = NULL;

@@ -127,10 +127,15 @@ make -C janux clean
 ## CLI Usage
 
 ```bash
-./janux/janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [--append-path <guest_dir>]... [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]
+./janux/janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [--append-path <guest_dir>]... [-e KEY[=VALUE]]... [--pass-env] [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]
 ```
 
-Janux discards the host `PATH`. Each `--append-path` adds an absolute guest directory in order, stripping trailing slashes and skipping duplicates. Bind mounts alone leave `PATH` unchanged.
+Janux discards the host `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `LD_*`, `NIX_*`, `ANDROID_*` (and Android bootclasspath vars) by default and rebuilds `PATH`/`HOME`/`TMPDIR`. Each `--append-path` adds an absolute guest directory in order, stripping trailing slashes and skipping duplicates. Bind mounts alone leave `PATH` unchanged.
+
+Environment pass-through options (repeatable `-e`/`--env`/`--setenv`):
+- `-e KEY=VALUE` sets a guest variable explicitly — overrides defaults and even the normally stripped names (`PATH`, `HOME`, `LD_*`, etc.). Later `-e` for the same `KEY` wins; there are no duplicate entries. Also supports `--env=KEY=VALUE`.
+- `-e KEY` (no `=`) copies the host's current value of `KEY` into the guest even if it is normally stripped (ignored if unset on host).
+- `--pass-env` passes the **entire** host environment through without the default strip filter (explicit `-e` entries still override, and missing `PATH`/`HOME`/`TMPDIR`/`TERM` defaults only fill in variables not already set).
 
 ```bash
 ./janux/janux --no-fake-root --user alice --ro-root -w /tmp -w /var/tmp -w /home/alice -w /mnt --append-path /opt/tools -b "$HOME/nix:/nix" -b "$HOME/tools:/opt/tools:ro" -b "$HOME/work:/mnt/work" ./work/rootfs /bin/sh -l
