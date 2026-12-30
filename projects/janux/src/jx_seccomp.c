@@ -592,11 +592,36 @@ static void install_seccomp_and_sigsys(void) {
         if (lcnt >= list_cap) die("BPF syscall list overflow", lcnt);
         list[lcnt++] = __NR_memfd_create;
     }
+    if (img_active()) {
+        static const uint32_t img_trapped[] = {
+            __NR_fcntl,
+#ifdef __NR_fchdir
+            __NR_fchdir,
+#endif
+            __NR_getdents64,
+            __NR_dup,
+            __NR_dup3,
+#ifdef __NR_dup2
+            __NR_dup2,
+#endif
+        };
+        for (size_t i = 0; i < sizeof(img_trapped) / sizeof(img_trapped[0]); i++) {
+            if (lcnt >= list_cap) die("BPF syscall list overflow", lcnt);
+            list[lcnt++] = img_trapped[i];
+        }
+    }
     for (int i = 1; i < lcnt; i++) {
         uint32_t v = list[i];
         int j = i - 1;
         while (j >= 0 && list[j] > v) { list[j + 1] = list[j]; j--; }
         list[j + 1] = v;
+    }
+    {
+        int w = 0;
+        for (int i = 0; i < lcnt; i++) {
+            if (w == 0 || list[i] != list[w - 1]) list[w++] = list[i];
+        }
+        lcnt = w;
     }
 
     struct sock_filter f[384];

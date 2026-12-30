@@ -213,8 +213,15 @@ static long __attribute__((noinline)) handle_readlinkat(int dirfd, const char *p
      * gsignal stack and safe when sc == NULL) before dfd lookup or prefix stripping, then
      * truncate the translated guest path to the caller's bufsiz. */
     int pfd = -1;
-    int is_pfd = __builtin_expect(dyn_mnt_active(), 0) &&
+    int is_pfd = (__builtin_expect(dyn_mnt_active(), 0) || img_active()) &&
                  (dmnt_parse_proc_self_fd(vpath, &pfd) || dmnt_parse_proc_self_fd(host, &pfd));
+    if (is_pfd && img_active() && img_fd_vpath(pfd, host, PATH_MAX_LEN)) {
+        if (!buf) return -EFAULT;
+        size_t sl0 = c_strlen(host);
+        size_t cp0 = sl0 < ubufsiz ? sl0 : ubufsiz;
+        memcpy(buf, host, cp0);
+        return (long)cp0;
+    }
     long r = sc4(__NR_readlinkat, AT_FDCWD, (long)host, (long)vpath, PATH_MAX_LEN - 1);
     if (r <= 0) return r;
     if (!buf) return -EFAULT;
@@ -1032,6 +1039,14 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
                                       int *slot_idx, long *ret_out) {
     long ret = -ENOSYS;
 
+    if (__builtin_expect(img_active(), 0)) {
+        long iret = 0;
+        if (img_try_dispatch(nr, a1, a2, a3, a4, a5, a6, p1, p2, sc, slot_idx, &iret)) {
+            *ret_out = iret;
+            return 1;
+        }
+    }
+
     switch (nr) {
     /* --- Open / Create --- */
 #ifdef __NR_open
@@ -1554,7 +1569,10 @@ static inline int dispatch_fs_syscall(long nr, long a1, long a2, long a3, long a
         int rc = resolve_guest_path_slot(AT_FDCWD, (const char *)a1, RP_FOLLOW, p1, PATH_MAX_LEN,
                                          dyn_on ? p2 : NULL, dyn_on ? PATH_MAX_LEN : 0, sc);
         ret = rc < 0 ? rc : sc1(__NR_chdir, (long)p1);
-        if (ret == 0 && __builtin_expect(dyn_on, 0)) dmnt_cwd_set(p1, p2);
+        if (ret == 0) {
+            if (__builtin_expect(dyn_on, 0)) dmnt_cwd_set(p1, p2);
+            img_cwd_clear();
+        }
         break;
     }
     case __NR_chroot:

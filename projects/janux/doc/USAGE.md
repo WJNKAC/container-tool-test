@@ -29,7 +29,7 @@ janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... \
 | `--ro-root` | 把客体 `/` 和所有 `-b` 挂载设为只读（`DMNT_RDONLY`）；`/proc` `/sys` `/dev` `/dev/shm` 保持可写 |
 | `-w <guest_path>` | 在 `--ro-root` 下开一个可写白名单路径（可重复，最多 128 个；会解析符号链接） |
 | `--append-path <guest_dir>` | 追加一个客体绝对路径到 `PATH`（可重复，按顺序、去重、去尾部斜杠）。**janux 默认丢弃宿主 `PATH`**；仅 `-b` 不改变 `PATH` |
-| `-b host[:guest[:ro\|:rw]]` | 用户态 bind 挂载（可重复）：`host` 是宿主源，`guest` 省略时等于 `host`；`:ro` 是不可突破的只读锁（`DMNT_LOCK_RDONLY`，客体 remount/mount_setattr 无法清除，`-EPERM`），`:rw` 默认 |
+| `-b host[:guest[:ro\|:rw]]` | 用户态 bind 挂载（可重复）：`host` 是宿主源，`guest` 省略时等于 `host`；`:ro` 是不可突破的只读锁（`DMNT_LOCK_RDONLY`，客体 remount/mount_setattr 无法清除，`-EPERM`），`:rw` 默认。若 `host` 是 ISO9660/EROFS 镜像文件，自动作为**只读镜像目录**挂载（见用例 9） |
 | `--` | 结束选项解析，后面全部作为客体命令 |
 
 > `--ro-root` / `-w` 需要编译期 `JANUX_ENABLE_DYN_MOUNT=1`（默认开）；关闭该开关时传这两个选项会直接报 `requires JANUX_ENABLE_DYN_MOUNT=1` 并退出。
@@ -194,6 +194,28 @@ make -C projects/janux bench                 # 微基准
 make -C projects/janux EXTRA_CFLAGS="-DJANUX_ENABLE_VINPUT=0 -Werror"
 make -C projects/janux clean
 ```
+
+### 9. ISO9660 / EROFS 镜像直读（`-b image:guest`）
+
+`-b` 的宿主源为普通文件且魔数匹配时自动识别为镜像（ISO9660：扇区 16 的 `CD001`；EROFS：偏移 1024 的 `0xE0F5E1E2`），在客体路径上呈现为**只读目录树**——解析在进程内完成，不解包、不走 loop/内核 mount/FUSE，读取文件时直接从镜像内容生成 fd：
+
+```sh
+# 挂 ISO9660（Rock Ridge：长文件名/权限/符号链接）到 /mnt/iso
+./janux -b "$PWD/debian.iso:/mnt/iso:ro" ./rootfs /bin/sh -c 'ls -la /mnt/iso; cat /mnt/iso/README'
+
+# 挂 EROFS（未压缩 flat/inline 布局）到 /mnt/erofs
+./janux -b "$PWD/rootfs.erofs:/mnt/erofs" ./rootfs /bin/sh -c 'cd /mnt/erofs && ls -R . && cat etc/os-release'
+
+# 可与其他 bind 组合；镜像挂载始终只读（即使省略 :ro）
+./janux -b ./a.iso:/mnt/a -b ./b.erofs:/mnt/b ./rootfs /bin/sh
+```
+
+行为要点 / 限制：
+- 支持 ISO9660 + Rock Ridge（`NM`/`PX`/`SL`/`CE`，长名、mode/uid/gid、符号链接、时间；根目录取 `.` 记录元数据）；无 RR 的纯 ISO 名称为大写 8.3 并去掉 `;1`/尾部 `.`。
+- EROFS 支持未压缩 `flat plain`(0) / `flat inline`(2)、compact/extended inode、xattr 跳过、符号链接与多块目录；`feature_incompat != 0`（压缩/chunk/48bit 等）启动时报错退出。
+- 目录 `getdents64` 由镜像目录记录合成，支持 `rewinddir`/`telldir`/`seekdir`；`cd`/`pwd`/`fchdir` 为虚拟 cwd；`stat`/`statx`/`fstat`/`access`/`readlink`/xattr 均走镜像元数据。
+- 普通文件打开时把镜像内字节读入 `memfd` 再返回，因此 `read`/`pread`/`mmap` 等未 trap 调用原生可用；**暂不支持从镜像内 exec 可执行文件**（仅读取/复制/脚本解释请先落入可写目录）。
+- 镜像挂载自动标 `DMNT_RDONLY|DMNT_LOCK_RDONLY` 语义：`open` 可写、`mkdir`/`unlink`/`rename`/`chmod`/`chown`/`truncate`/xattr 写均返回 `-EROFS`，`access(W_OK)` 返回 `-EROFS`。
 
 ### 编译期特性开关（`-DEXTRA_CFLAGS=...`）
 

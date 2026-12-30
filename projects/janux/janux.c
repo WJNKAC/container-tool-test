@@ -27,6 +27,7 @@
 #include "src/jx_vinput.c"
 #include "src/jx_vtty.c"
 #include "src/jx_vusb.c"
+#include "src/jx_img.c"
 #include "src/jx_path.c"
 
 /* --- Layer 2: TCP registry, /proc & /sys streaming/fallbacks, dynamic mounts, overlayfs, netlink, credentials, SysV IPC, robust_list --- */

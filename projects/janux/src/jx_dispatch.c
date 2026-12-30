@@ -277,12 +277,32 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
     case __NR_sethostname:
         ret = handle_sethostname_syscall((const char *)a1, a2);
         break;
+    case __NR_fcntl: {
+        ret = sc3(__NR_fcntl, a1, a2, a3);
+        if (ret >= 0 && (a2 == F_DUPFD || a2 == F_DUPFD_CLOEXEC)) {
+            if (__builtin_expect(dyn_mnt_active(), 0)) {
+                dmnt_dfd_dup((int)a1, (int)ret);
+                ovl_dir_dup((int)a1, (int)ret);
+            }
+            img_fd_dup((int)a1, (int)ret);
+        }
+        break;
+    }
+#ifdef __NR_fchdir
+    case __NR_fchdir: {
+        if (img_active() && img_handle_fchdir((int)a1, &ret)) break;
+        ret = sc1(__NR_fchdir, a1);
+        if (ret == 0) img_cwd_clear();
+        break;
+    }
+#endif
     case __NR_dup:
         ret = sc1(__NR_dup, a1);
         if (ret >= 0 && __builtin_expect(dyn_mnt_active(), 0)) {
             dmnt_dfd_dup((int)a1, (int)ret);
             ovl_dir_dup((int)a1, (int)ret);
         }
+        if (ret >= 0) img_fd_dup((int)a1, (int)ret);
         break;
     case __NR_dup3:
         ret = sc3(__NR_dup3, a1, a2, a3);
@@ -290,6 +310,7 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
             dmnt_dfd_dup((int)a1, (int)ret);
             ovl_dir_dup((int)a1, (int)ret);
         }
+        if (ret >= 0) img_fd_dup((int)a1, (int)ret);
         break;
     case __NR_sigaltstack:
         ret = handle_sigaltstack_syscall(a1, a2, uc);
@@ -472,6 +493,7 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
             scratch_reset_all();
             robust_list_reset();
             ovl_on_fork_child();
+            img_on_fork_child();
         }
         break;
 #endif
@@ -491,6 +513,7 @@ static void __attribute__((noinline)) sigsys_dispatch_body(int sig, siginfo_t *i
                 dmnt_dfd_dup((int)a1, (int)ret);
                 ovl_dir_dup((int)a1, (int)ret);
             }
+            if (ret >= 0) img_fd_dup((int)a1, (int)ret);
         }
         break;
 #endif

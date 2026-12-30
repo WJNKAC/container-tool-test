@@ -1868,6 +1868,7 @@ static long __attribute__((noinline)) handle_mount_setattr_syscall(
 static void dmnt_on_clone_child(uint32_t ns_flags) {
     __atomic_store_n(&g_dmnt.lock, 0ULL, __ATOMIC_RELEASE);
     ovl_on_fork_child();
+    img_on_fork_child();
     if (ns_flags == 0U) return;
     __atomic_fetch_or(&g_vns_mask, ns_flags, __ATOMIC_RELEASE);
     if (ns_flags & (uint32_t)CLONE_NEWUSER) {
@@ -1964,6 +1965,7 @@ static void dmnt_on_exec(void) {
     uint32_t s = __atomic_load_n(&g_dmnt.seq, __ATOMIC_RELAXED);
     if (s & 1U) __atomic_store_n(&g_dmnt.seq, s + 1U, __ATOMIC_RELEASE);
     ovl_on_exec();
+    img_on_exec();
     if (dyn_mnt_active()) {
         dmnt_dfd_clear_all();
     }

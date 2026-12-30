@@ -279,6 +279,10 @@ static int strip_rootfs_prefix(const char *host, char *out, size_t out_sz) {
 static int __attribute__((noinline)) get_base_vpath(int dirfd, char *vpath, size_t vpath_sz,
                                                     char *host_base, size_t host_base_sz) {
     if (dirfd == AT_FDCWD) {
+        if (img_active() && img_get_cwd(vpath, vpath_sz)) {
+            if (host_base_sz > 0) host_base[0] = '\0';
+            return 0;
+        }
         long r = sc2(__NR_getcwd, (long)host_base, (long)host_base_sz);
         if (r < 0) return (int)r;
         if (__builtin_expect(dyn_mnt_active(), 0) &&
@@ -287,6 +291,10 @@ static int __attribute__((noinline)) get_base_vpath(int dirfd, char *vpath, size
         }
     } else {
         if (dirfd < 0) return -EBADF;
+        if (img_active() && img_fd_vpath(dirfd, vpath, vpath_sz)) {
+            if (host_base_sz > 0) host_base[0] = '\0';
+            return 0;
+        }
         char fd_path[64];
         fmt_proc_fd(fd_path, dirfd);
         long r = sc4(__NR_readlinkat, AT_FDCWD, (long)fd_path, (long)host_base, (long)(host_base_sz - 1));
@@ -315,6 +323,10 @@ static int __attribute__((noinline)) get_dirfd_vpath(int dirfd, char *vpath, siz
                                                      char *host_base, size_t host_base_sz) {
     if (dirfd != AT_FDCWD) {
         if (dirfd < 0) return -EBADF;
+        if (img_active() && img_fd_vpath(dirfd, vpath, vpath_sz)) {
+            if (host_base_sz > 0) host_base[0] = '\0';
+            return 0;
+        }
         struct stat st;
         long sr = sc2(__NR_fstat, dirfd, (long)&st);
         if (sr < 0) return (int)sr;
@@ -601,6 +613,7 @@ static long __attribute__((noinline)) check_open_ro(const char *host, const char
 static int __attribute__((noinline)) check_path_ro(const char *host, const char *vpath,
                                                    size_t vlen, int rp_flags) {
     if (vlen == 0) return 0;
+    if (img_active() && img_is_vpath(vpath, vlen)) return -EROFS;
     if (vpath_or_procfd_is_ro(vpath, vlen)) {
         if (rp_flags & RP_CHECK_RO_CREATE) {
             struct stat st;
@@ -863,7 +876,8 @@ static int __attribute__((noinline)) resolve_guest_path_bufs(
         }
 
         /* Layer 1: defer leaf symlink check to caller's NOFOLLOW syscall */
-        if (defer_leaf && is_last && !trailing_slash && !self_exe) {
+        if (defer_leaf && is_last && !trailing_slash && !self_exe &&
+            !(img_active() && img_is_vpath(vpath, vlen))) {
             int is_pass = 0;
             int rc = map_vpath_to_host(vpath, vlen, host_out, host_sz, &is_pass);
             if (rc < 0) return rc;
@@ -904,6 +918,13 @@ static int __attribute__((noinline)) resolve_guest_path_bufs(
             tlen = (long)c_strlen(g_guest_exe);
             if ((size_t)tlen >= PATH_MAX_LEN) return -ENAMETOOLONG;
             memcpy(target, g_guest_exe, (size_t)tlen);
+        } else if (__builtin_expect(img_active() && img_is_vpath(vpath, vlen), 0)) {
+#if JANUX_ENABLE_DIR_CACHE
+            dc_clean = 0;
+            dc_pending_len = 0;
+#endif
+            host_valid = 0;
+            tlen = img_vpath_readlink(vpath, vlen, target, PATH_MAX_LEN - 1);
         } else {
             int is_pass = 0;
             int rc = map_vpath_to_host(vpath, vlen, host_out, host_sz, &is_pass);
@@ -1039,7 +1060,12 @@ static int __attribute__((noinline)) resolve_guest_path_bufs(
     }
     if (sc) sc->leaf_is_pass = (uint8_t)host_is_pass;
     if (__builtin_expect(had_trailing_slash && vlen > 1, 0)) {
-        int trc = check_trailing_slash_dir(host_out, host_is_pass, flags);
+        int trc;
+        if (img_active() && img_is_vpath(vpath, vlen)) {
+            trc = img_check_trailing_slash(vpath, vlen, flags);
+        } else {
+            trc = check_trailing_slash_dir(host_out, host_is_pass, flags);
+        }
         if (trc < 0) return trc;
     }
     if (__builtin_expect((flags & (RP_CHECK_RO | RP_CHECK_RO_CREATE | RP_CHECK_RO_DIRENT)) &&
@@ -1220,6 +1246,7 @@ static int __attribute__((noinline)) fast_prepare_leaf_op(
 static inline int try_fast_prepare_leaf_op(const char *guest_path, char *p1, struct scratch_slot *sc,
                                            int *op_dirfd_out, const char **op_path_out) {
     if (__builtin_expect(dyn_mnt_topo_dirty(), 0)) return FAST_NONE;
+    if (__builtin_expect(img_active(), 0)) return FAST_NONE;
     if (!sc || !guest_path || guest_path[0] != '/' ||
         is_virtual_fs_path(guest_path) || is_nix_store_path(guest_path) ||
         vtty_is_udev_route_prefix(guest_path)) {
@@ -1298,6 +1325,11 @@ static void add_bind_mount(const char *spec) {
     memcpy(bm->guest, guest_raw, gl);
     bm->guest[gl] = '\0';
     bm->guest_len = gl;
+    {
+        int irc = img_register_host_guest(bm->host, bm->guest, rdonly);
+        if (irc < 0) die("unsupported ISO9660/EROFS image (compressed/unsupported EROFS features)", irc);
+        if (irc > 0) rdonly = 1;
+    }
     uint8_t gdepth = 0;
     for (size_t i = 0; i < gl; i++) {
         if (bm->guest[i] == '/' && gdepth < 255) gdepth++;

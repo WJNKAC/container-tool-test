@@ -8,6 +8,22 @@ static int strip_rootfs_prefix(const char *host, char *out, size_t out_sz);
 static const char *proc_strip_self_prefix(const char *p, int allow_tid);
 static long host_linkat_or_copy(const char *src, const char *dst, long flags);
 static void sigsys_handler(int sig, siginfo_t *info, void *ucontext);
+static int img_register_host_guest(const char *host, const char *guest, int force_ro);
+static int resolve_guest_path_slot(int dirfd, const char *guest_path, int flags,
+                                   char *host_out, size_t host_sz,
+                                   char *vpath_out, size_t vpath_out_sz, struct scratch_slot *sc);
+static int img_is_vpath(const char *vpath, size_t vlen);
+static long img_vpath_readlink(const char *vpath, size_t vlen, char *target, size_t target_sz);
+static int img_check_trailing_slash(const char *vpath, size_t vlen, int flags);
+static void img_fd_dup(int oldfd, int newfd);
+static int img_fd_vpath(int fd, char *out, size_t out_sz);
+static int img_get_cwd(char *out, size_t out_sz);
+static void img_cwd_clear(void);
+static void img_on_fork_child(void);
+static void img_on_exec(void);
+static int img_handle_fchdir(int fd, long *ret_out);
+static int img_try_dispatch(long nr, long a1, long a2, long a3, long a4, long a5, long a6,
+                            char *p1, char *p2, struct scratch_slot *sc, int *slot_idx, long *ret_out);
 
 #if JANUX_ENABLE_DYN_MOUNT
 static int dmnt_has_child(const char *vpath, size_t vlen, int include_self);
