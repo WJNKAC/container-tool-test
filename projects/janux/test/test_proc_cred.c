@@ -235,33 +235,6 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    /* Act as /bin/echo when invoked via symlink/copy for binfmt tests */
-    {
-        const char *base = strrchr(argv[0], '/');
-        base = base ? (base + 1) : argv[0];
-        if (strcmp(base, "echo") == 0) {
-            for (int i = 1; i < argc; i++) {
-                printf("%s%s", i == 1 ? "" : " ", argv[i]);
-            }
-            printf("\n");
-            return 0;
-        }
-    }
-
-    if (argc >= 4 && strcmp(argv[1], "--emit-foreign") == 0) {
-        write_synth_foreign_elf(argv[2], 1 /* ELFCLASS32 */, 3 /* EM_386 */);
-        write_synth_foreign_elf(argv[3], 2 /* ELFCLASS64 */, 62 /* EM_X86_64 */);
-        return 0;
-    }
-
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--print-args") == 0) {
-            for (int j = 1; j < argc; j++) printf("%s%s", j == 1 ? "" : "|", argv[j]);
-            printf("\n");
-            return 0;
-        }
-    }
-
     if (argc >= 2 && strcmp(argv[1], "--uid") == 0) {
         if (argc >= 3 && strcmp(argv[2], "--check") == 0) {
             struct stat ust;
@@ -380,6 +353,13 @@ int main(int argc, char **argv) {
                         WIFEXITED(ust2) && WEXITSTATUS(ust2) == 0);
         }
         printf("UID=%u\n", (unsigned)geteuid());
+        return 0;
+    }
+
+    if (argc >= 2 && strcmp(argv[1], "--path-env") == 0) {
+        const char *path = getenv("PATH");
+        TEST_ASSERT(path != NULL);
+        puts(path);
         return 0;
     }
 

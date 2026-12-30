@@ -1,0 +1,192 @@
+# Janux 使用说明（USAGE）
+
+> 风格参照 `projects/ruri/doc/USAGE.md`：先给命令形式与选项表，再按场景给可直接复制的用例。
+> Janux 是**进程内** syscall 虚拟化运行时：不 chroot、不 mount、不需要 root、不需要 ptrace/proot。
+> 命令在**当前进程**里加载客体 ELF 后安装 seccomp BPF，客体发出的 syscall 被 `SIGSYS` 截获并在用户态翻译路径/挂载/凭据后直达宿主内核。
+
+## 命令形式
+
+```sh
+janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... \
+      [--append-path <guest_dir>]... [-b host[:guest[:ro|:rw]]]... \
+      <rootfs_dir> <guest_cmd> [args...]
+```
+
+最小例子：
+
+```sh
+./janux /path/to/rootfs /bin/sh
+```
+
+`<rootfs_dir>` 是客体 `/` 映射到的宿主目录；`<guest_cmd>` 是该根目录内的可执行文件（相对客体 `/` 解析）。退出 janux 后**不留任何挂载或 `.rurienv` 类残留**——所有视图都在进程内。
+
+## 选项
+
+| 选项 | 说明 |
+|---|---|
+| `--no-fake-root` | 关闭默认伪装 root：客体看到的 uid/gid 就是宿主的真实 uid/gid（默认 janux 在客体里伪装为 `uid=0`） |
+| `--user <name>` | 以客体 `/etc/passwd` 中的用户名身份运行（只接受合法用户名），配合 `--no-fake-root` 使用 |
+| `--ro-root` | 把客体 `/` 和所有 `-b` 挂载设为只读（`DMNT_RDONLY`）；`/proc` `/sys` `/dev` `/dev/shm` 保持可写 |
+| `-w <guest_path>` | 在 `--ro-root` 下开一个可写白名单路径（可重复，最多 128 个；会解析符号链接） |
+| `--append-path <guest_dir>` | 追加一个客体绝对路径到 `PATH`（可重复，按顺序、去重、去尾部斜杠）。**janux 默认丢弃宿主 `PATH`**；仅 `-b` 不改变 `PATH` |
+| `-b host[:guest[:ro\|:rw]]` | 用户态 bind 挂载（可重复）：`host` 是宿主源，`guest` 省略时等于 `host`；`:ro` 是不可突破的只读锁（`DMNT_LOCK_RDONLY`，客体 remount/mount_setattr 无法清除，`-EPERM`），`:rw` 默认 |
+| `--` | 结束选项解析，后面全部作为客体命令 |
+
+> `--ro-root` / `-w` 需要编译期 `JANUX_ENABLE_DYN_MOUNT=1`（默认开）；关闭该开关时传这两个选项会直接报 `requires JANUX_ENABLE_DYN_MOUNT=1` 并退出。
+
+## 环境变量
+
+janux 清理宿主环境，只保留必要项并重建客体 `PATH`/`HOME`/`TMPDIR` 等。运行时识别的环境变量：
+
+| 变量 | 说明 |
+|---|---|
+| `ORONIX_ALLOW_PTRACE_ATTACH=1` | 放行客体 `PTRACE_ATTACH`/`PTRACE_SEIZE`（默认 `-EPERM`，防止 Breakpad 类崩溃处理器在 SIGSYS 里死锁线程） |
+| `ORONIX_TEST_FORCE_EXECMOD_FALLBACK=1` | 强制走 execmod 回退路径（仅 `JANUX_ENABLE_TEST_HOOKS=1` 时有效） |
+
+## 用例
+
+### 1. 最简运行 / 验证发行版
+
+```sh
+./janux ./rootfs /bin/sh
+./janux ./rootfs /bin/sh -c 'cat /etc/os-release'
+./janux ./rootfs /bin/true
+```
+
+### 2. 身份：默认伪装 root vs 真实身份 / 指定用户
+
+```sh
+# 默认客体里 uid=0（无需真实 root）
+./janux ./rootfs /bin/sh -c 'id'
+
+# 关闭伪装，客体看到宿主真实 uid/gid
+./janux --no-fake-root ./rootfs /bin/sh -c 'id'
+
+# 以客体 /etc/passwd 里的 alice 身份运行
+./janux --no-fake-root --user alice ./rootfs /bin/sh -l
+```
+
+### 3. 文件与目录 bind（`-b`）
+
+```sh
+# 把宿主 <host>/work 挂到客体 /mnt/work，宿主 <host>/tools 只读挂到 /opt/tools
+./janux -b "$PWD/work:/mnt/work" -b "$PWD/tools:/opt/tools:ro" \
+        ./rootfs /bin/sh
+
+# guest 省略 = 等于 host 路径（常用于工具链路径直通）
+./janux -b "$HOME/nix:/nix" ./rootfs /bin/sh
+
+# 单文件 bind
+./janux -b "$PWD/config.json:/etc/app/config.json:ro" ./rootfs /bin/sh
+```
+
+只读 `:ro` bind 是**不可绕过**的：客体自己 `mount -o remount,rw`、`mount_setattr` 清除只读位一律 `-EPERM`，`fchmod`/`fchown`/`fsetxattr` 也被拦，`statfs` 回报 `ST_RDONLY`。
+
+### 4. 只读根 + 白名单可写（`--ro-root` + `-w`）
+
+```sh
+./janux --ro-root \
+  -w /tmp -w /var/tmp -w /home/alice -w /mnt \
+  -b "$HOME/work:/mnt/work" \
+  ./rootfs /bin/sh -l
+```
+
+适合“根文件系统只读、只放行少数可写目录”的开发/构建环境。
+
+### 5. 补齐客体 `PATH`
+
+```sh
+# janux 丢弃宿主 PATH；用 --append-path 追加客体内的工具目录
+./janux --append-path /opt/tools --append-path /nix/var/nix/profiles/default/bin \
+        -b "$HOME/tools:/opt/tools:ro" \
+        ./rootfs /bin/sh -c 'echo $PATH'
+```
+
+### 6. 组合示例（官方 README 完整形态）
+
+```sh
+./janux --no-fake-root --user alice --ro-root \
+  -w /tmp -w /var/tmp -w /home/alice -w /mnt \
+  --append-path /opt/tools \
+  -b "$HOME/nix:/nix" -b "$HOME/tools:/opt/tools:ro" -b "$HOME/work:/mnt/work" \
+  ./work/rootfs /bin/sh -l
+```
+
+### 7. 用户态 OverlayFS（实测用例）
+
+janux 在客体 `mount("overlay", ...)` 时进入用户态 overlay 引擎（最多 32 个实例、每层 16 lower；元数据写 `workdir/.jx_wh/`，copy-up 经 `workdir/.jx_cu/` 原子发布）。**必须用裸 `mount(2)` 或 bwrap；util-linux 的 `mount(1)` 当前在 janux 里会报 EACCES。**
+
+在 guest 里执行（以 Devuan rootfs 拆出的 `lowerdir` / `upperdir` / `workdir` 为例）：
+
+```sh
+# 把 upper/work/merged 绑进客体，lowerdir 就是客体根 /
+./janux -b "$PWD/upperdir:/ovl/upper" \
+        -b "$PWD/workdir:/ovl/work" \
+        -b "$PWD/merged:/ovl/merged" \
+        ./lowerdir /bin/sh -c '
+  mkdir -p /ovl/merged
+  mount -t overlay overlay \
+    -o lowerdir=/,upperdir=/ovl/upper,workdir=/ovl/work /ovl/merged
+  cat /ovl/merged/etc/os-release
+'
+```
+
+或在 guest 里跑真实 `bwrap`（janux 模拟 `bwrap --overlay` / `--tmp-overlay` / `--ro-overlay` 而不碰宿主内核 mount/userns）：
+
+```sh
+./janux -b "$PWD/upperdir:/ovl/upper" -b "$PWD/workdir:/ovl/work" \
+        ./lowerdir bwrap --overlay /ovl/upper /ovl/work ... /bin/sh
+```
+
+可直接复现的最小 C 探针（在 PC711 Devuan excalibur 上实测通过）：
+
+```c
+mkdir("/ovl/merged", 0755);
+mount("overlay", "/ovl/merged", "overlay", 0,
+      "lowerdir=/,upperdir=/ovl/upper,workdir=/ovl/work");
+/* 读 lower 透出、写新文件进 upper、改 lower 文件触发 copy-up、
+   unlink lower 文件在 workdir/.jx_wh/d_etc/w_issue 生成白化，
+   合并 getdents64 过滤白化项 —— 全部无内核 overlayfs 参与 */
+```
+
+实测宿主侧效果：
+- `upperdir/` 出现新建文件与 copy-up 副本；
+- `workdir/.jx_wh/d_etc/w_issue` 为删除 `/etc/issue` 的白化标记；
+- `lowerdir/` 完全未被修改；
+- 合并目录 readdir 中 `issue` 被隐藏、`hostname`（upper 版）正常出现。
+
+## 编译 / 测试 / 基准
+
+```sh
+make -C projects/janux                       # 编出 ./janux（含零重定位、无 PT_INTERP 校验）
+make -C projects/janux test                  # 全套回归
+make -C projects/janux test SUITE=fs         # 单套件：fs/proc/sig/sysv/execmod/android/vinput/vusb/vtty/mount/robind
+make -C projects/janux bench                 # 微基准
+make -C projects/janux EXTRA_CFLAGS="-DJANUX_ENABLE_VINPUT=0 -Werror"
+make -C projects/janux clean
+```
+
+### 编译期特性开关（`-DEXTRA_CFLAGS=...`）
+
+| 开关 | 默认 | 说明 |
+|---|---|---|
+| `JANUX_ENABLE_SYSV` | `1` | 用户态 SysV `shm*`/`sem*` IPC 模拟 |
+| `JANUX_ENABLE_BINFMT` | `1` | 外部 ELF trampoline 门控（需 exec policy 指定解释器，独立构建无策略时外部 ELF 返回 `ENOEXEC`） |
+| `JANUX_ENABLE_VINPUT` | `1` | 虚拟 `/dev/input/event*`、`/dev/hidraw*`、uevent |
+| `JANUX_ENABLE_VUSB` | `1` | 虚拟 `/dev/bus/usb/BBB/DDD` |
+| `JANUX_ENABLE_VTTY` | `1` | 虚拟 TTY 层 |
+| `JANUX_ENABLE_DIR_CACHE` | `1` | 目录非符号链接缓存（动态挂载模式自动旁路） |
+| `JANUX_ENABLE_DYN_MOUNT` | `1` | 进程内动态挂载表 / 虚拟命名空间 / OverlayFS |
+| `JANUX_ENABLE_TEST_HOOKS` | `1` | 测试钩子（Android NDK 构建关闭） |
+
+## 与 ruri 的用法对照
+
+| 需求 | ruri | janux |
+|---|---|---|
+| 运行 rootfs | `sudo ruri -r <dir> /bin/sh` / `ruri <dir>` | `./janux <dir> /bin/sh`（无需 sudo） |
+| 额外挂载 | `-m host target` / `-m OVERLAY:... /` | `-b host:target`；overlay 由客体 `mount -t overlay` 触发 |
+| 只读根 | `-R` | `--ro-root` + `-w <path>` |
+| 卸载 | `-U <dir>`（会留 `.ruri_umounted` 等） | **不需要**，进程退出视图自动消失 |
+| 隔离性 | 真 mount / chroot / namespace | 进程内 syscall 虚拟化（无内核 mount ns） |
+
+> 适用场景差异：ruri 面向有 root 的内核级容器；janux 面向无 root、无 mount/userns 权限（典型是未 root 的 Android app 进程）的进程内运行时，代价是每个被截获 syscall 的信号往返与 io_uring 禁用（SQE 会绕过 seccomp，janux 一律 `-ENOSYS`）。

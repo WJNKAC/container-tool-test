@@ -41,7 +41,7 @@ JANUX_SRCS := \
 	$(JANUX_DIR)/src/jx_robust.c \
 	$(JANUX_DIR)/src/jx_seccomp.c \
 	$(JANUX_DIR)/src/jx_execmod.c \
-	$(JANUX_DIR)/src/jx_binfmt.c \
+	$(JANUX_DIR)/include/jx_exec_policy.h \
 	$(JANUX_DIR)/src/jx_elf.c \
 	$(JANUX_DIR)/src/jx_dispatch_fs.c \
 	$(JANUX_DIR)/src/jx_dispatch.c \

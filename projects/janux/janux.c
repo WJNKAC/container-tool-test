@@ -43,8 +43,8 @@
 #include "src/jx_seccomp.c"
 #include "src/jx_execmod.c"
 
-/* --- Layer 4: Binfmt / Chromium hook & in-process ELF64 / #! loader --- */
-#include "src/jx_binfmt.c"
+/* --- Layer 4: Exec policy and in-process ELF64 / #! loader --- */
+#include "include/jx_exec_policy.h"
 #include "src/jx_elf.c"
 
 /* --- Layer 5: SIGSYS syscall dispatcher & CLI entrypoint --- */

@@ -321,23 +321,4 @@ static inline void write_synth_bad_interp_elf(const char *path, const char *miss
     close(fd);
 }
 
-static inline void write_synth_foreign_elf(const char *path, uint8_t elf_class, uint16_t e_machine) {
-    unsigned char b[64];
-    memset(b, 0, sizeof(b));
-    b[0] = 0x7f; b[1] = 'E'; b[2] = 'L'; b[3] = 'F';
-    b[4] = elf_class; /* 1=ELFCLASS32, 2=ELFCLASS64 */
-    b[5] = 1;         /* ELFDATA2LSB */
-    b[6] = 1;         /* EV_CURRENT */
-    uint16_t e_type = 2; /* ET_EXEC */
-    uint32_t e_ver = 1;
-    uint16_t e_ehsize = (elf_class == 1) ? 52 : 64;
-    memcpy(b + 16, &e_type, 2);
-    memcpy(b + 18, &e_machine, 2);
-    memcpy(b + 20, &e_ver, 4);
-    memcpy(b + (elf_class == 1 ? 40 : 52), &e_ehsize, 2);
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0755);
-    TEST_ASSERT(fd >= 0 && write(fd, b, e_ehsize) == (ssize_t)e_ehsize);
-    close(fd);
-}
-
 #endif /* JANUX_TEST_HARNESS_H */

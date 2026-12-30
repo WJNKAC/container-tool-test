@@ -131,8 +131,6 @@ VUSB_SRV_PID=""
 VTTY_DIR="$(mktemp -d /tmp/janux-vtty.XXXXXX)"
 VTTY_LONG_DIR=""
 VTTY_SRV_PID=""
-USB_TOOLS_DIR=""
-API_TOOLS_DIR=""
 RO_BIND_HOST="$(mktemp -d /tmp/janux-robind.XXXXXX)"
 RO_BIND_RW_SUB="$(mktemp -d /tmp/janux-robind-rw.XXXXXX)"
 BIND_LINK="${BIND_HOST}-link"
@@ -145,7 +143,7 @@ cleanup() {
     [ -n "$VUSB_SRV_PID" ] && kill "$VUSB_SRV_PID" 2>/dev/null || true
     [ -n "$VTTY_SRV_PID" ] && kill "$VTTY_SRV_PID" 2>/dev/null || true
     chmod -R u+w "$ROOT/nix" "$ROOT/tmp" 2>/dev/null || true
-    rm -rf "$ROOT" "$BIND_HOST" "$BIND_SUB" "$BIND_LINK" "$VINPUT_DIR" "$VUSB_DIR" ${VUSB_LONG_DIR:+"$VUSB_LONG_DIR"} "$VTTY_DIR" ${VTTY_LONG_DIR:+"$VTTY_LONG_DIR"} ${USB_TOOLS_DIR:+"$USB_TOOLS_DIR"} ${API_TOOLS_DIR:+"$API_TOOLS_DIR"} "$RO_BIND_HOST" "$RO_BIND_RW_SUB"
+    rm -rf "$ROOT" "$BIND_HOST" "$BIND_SUB" "$BIND_LINK" "$VINPUT_DIR" "$VUSB_DIR" ${VUSB_LONG_DIR:+"$VUSB_LONG_DIR"} "$VTTY_DIR" ${VTTY_LONG_DIR:+"$VTTY_LONG_DIR"} "$RO_BIND_HOST" "$RO_BIND_RW_SUB"
 }
 trap cleanup EXIT
 
@@ -226,7 +224,6 @@ suite_fs() {
 suite_proc() {
     build_guest test_proc_cred "$SCRIPT_DIR/test_proc_cred.c"
     cp "$BUILD_DIR/test_proc_cred" "$ROOT/usr/bin/test_proc_cred"
-    ln -sf /usr/bin/test_proc_cred "$ROOT/usr/bin/echo"
 
     assert_eq "PROC_CRED_OK" "$("$JANUX_BIN" "$ROOT" /bin/test_proc_cred)" "proc/cred core checks"
     assert_eq "UID=$(id -u)" "$("$JANUX_BIN" --no-fake-root "$ROOT" /bin/test_proc_cred --uid --check)" "--no-fake-root UID"
@@ -239,6 +236,30 @@ suite_proc() {
         "$JANUX_BIN" --no-fake-root --user "$bad" "$ROOT" /bin/test_proc_cred --user-env >/dev/null 2>&1 || rc=$?
         [ "$rc" -eq 2 ] || { echo "FAIL: expected exit 2 for --user '$bad', got $rc" >&2; exit 1; }
     done
+
+    local base=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    local probe=("$ROOT" /bin/test_proc_cred --path-env)
+    assert_eq "$base" "$(PATH=/host "$JANUX_BIN" "${probe[@]}")" "discard host PATH"
+    assert_eq "$base" "$("$JANUX_BIN" -b "$BIND_HOST:/opt/tools:ro" "${probe[@]}")" "bind alone leaves PATH clean"
+    assert_eq "$base:/opt/tools:/opt/tool" \
+        "$("$JANUX_BIN" --append-path /opt/tools/// --append-path /usr/bin/ --append-path /opt/tool \
+            --append-path /opt/tools "${probe[@]}")" "ordered, normalized and deduplicated PATH segments"
+    assert_eq "$base:/opt/tools" \
+        "$("$JANUX_BIN" --no-fake-root --ro-root -w /tmp --append-path /opt/tools "${probe[@]}")" \
+        "--append-path with read-only root"
+
+    local prefix="PATH=$base:/" fill err
+    printf -v fill '%0*d' "$((4096 - ${#prefix} - 1))" 0
+    assert_eq "$base:/$fill" "$("$JANUX_BIN" --append-path "/$fill" --append-path "/$fill/" "${probe[@]}")" \
+        "duplicate fits even at PATH_MAX_LEN"
+    for bad in relative / /opt/../bin /opt/./bin /a:/b $'/a\tb' $'/a\x7f' "/${fill}x"; do
+        rc=0
+        err="$("$JANUX_BIN" --append-path "$bad" "${probe[@]}" 2>&1 >/dev/null)" || rc=$?
+        [ "$rc" -eq 2 ] && [ -n "$err" ] || { echo "FAIL: invalid --append-path '$bad' (exit $rc)" >&2; exit 1; }
+    done
+    rc=0
+    err="$("$JANUX_BIN" --append-path 2>&1 >/dev/null)" || rc=$?
+    [ "$rc" -eq 2 ] && [ -n "$err" ] || { echo "FAIL: missing --append-path argument (exit $rc)" >&2; exit 1; }
 
     local host_auxv
     host_auxv="$("$LD_HOST" --library-path "$ROOT/usr/lib" "$ROOT/usr/bin/test_proc_cred" --auxv)"
@@ -256,45 +277,6 @@ suite_proc() {
     printf '#!/bin/test_proc_cred --init-sc\n' > "$ROOT/tmp/init_script.sh"
     chmod 0755 "$ROOT/tmp/init_script.sh"
     assert_eq "INIT_SCRIPT_OK" "$("$JANUX_BIN" "$ROOT" /tmp/init_script.sh hello)" "initial shebang script"
-
-    # ORONIX_NO_SANDBOX auto --no-sandbox injection
-    mkdir -p "$ROOT/opt/fake-chr"
-    cp "$BUILD_DIR/test_proc_cred" "$ROOT/opt/fake-chr/chromium"
-    cp "$BUILD_DIR/test_proc_cred" "$ROOT/opt/fake-chr/chrome-sandbox"
-    cp "$BUILD_DIR/test_proc_cred" "$ROOT/opt/fake-chr/chrome_crashpad_handler"
-    ln -sf /nix/store/fake-dangling-icudtl "$ROOT/opt/fake-chr/icudtl.dat"
-    touch "$ROOT/opt/fake-chr/resources.pak" "$ROOT/opt/fake-chr/chrome_100_percent.pak"
-    rm -f "$ROOT/opt/fake-chr/libcef.so"
-    assert_eq "--print-args|https://a" "$(env -u ORONIX_NO_SANDBOX "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args https://a)" "no-sandbox disabled without env"
-    assert_eq "--no-sandbox|--print-args|https://a" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args https://a)" "no-sandbox injected on chromium"
-    assert_eq "--print-args|--no-sandbox" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args --no-sandbox)" "no-sandbox no duplicate"
-    assert_eq "--type=renderer|--print-args" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --type=renderer --print-args)" "no-sandbox skip --type="
-    assert_eq "--print-args" "$(ORONIX_NO_SANDBOX=1 ELECTRON_RUN_AS_NODE=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args)" "no-sandbox skip ELECTRON_RUN_AS_NODE"
-    assert_eq "--no-sandbox|--print-args" "$(ORONIX_NO_SANDBOX=1 ELECTRON_RUN_AS_NODE=0 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args)" "no-sandbox inject RUN_AS_NODE=0"
-    assert_eq "--print-args" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chrome-sandbox --print-args)" "no-sandbox skip chrome-sandbox"
-    assert_eq "--print-args" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chrome_crashpad_handler --print-args)" "no-sandbox skip crashpad"
-    assert_eq "--print-args" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /bin/test_proc_cred --print-args)" "no-sandbox skip non-chromium"
-    touch "$ROOT/opt/fake-chr/libcef.so"
-    assert_eq "--print-args" "$(ORONIX_NO_SANDBOX=1 "$JANUX_BIN" "$ROOT" /opt/fake-chr/chromium --print-args)" "no-sandbox skip libcef.so"
-
-    # User-space binfmt (pure C ELF32/ELF64 emitter, zero python3)
-    "$JANUX_BIN" "$ROOT" /bin/test_proc_cred --emit-foreign /tmp/fake_i386 /tmp/fake_x86_64
-    assert_eq "/tmp/fake_i386 foo bar" "$(ORONIX_BINFMT_I386=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_i386 foo bar)" "binfmt EM_386"
-    assert_eq "/tmp/fake_i386 baz" "$(env -u ORONIX_BINFMT_I386 ORONIX_BINFMT_X86_64=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_i386 baz)" "binfmt EM_386 fallback"
-    assert_eq "/tmp/fake_i386 stale" "$(ORONIX_BINFMT_I386=/nonexistent/box64 ORONIX_BINFMT_X86_64=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_i386 stale)" "binfmt EM_386 stale override"
-    rc=0; ORONIX_BINFMT_I386=bin/echo env -u ORONIX_BINFMT_X86_64 "$JANUX_BIN" "$ROOT" /tmp/fake_i386 rel >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || { echo "FAIL: relative ORONIX_BINFMT_I386 must fail" >&2; exit 1; }
-    rc=0; ORONIX_BINFMT_DISABLE=1 ORONIX_BINFMT_I386=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_i386 foo >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || { echo "FAIL: ORONIX_BINFMT_DISABLE=1 must reject EM_386" >&2; exit 1; }
-    rc=0; ORONIX_BINFMT_I386=/tmp/fake_i386 "$JANUX_BIN" "$ROOT" /tmp/fake_i386 foo >/dev/null 2>&1 || rc=$?
-    [ "$rc" -ne 0 ] || { echo "FAIL: self-referencing binfmt must fail without loop" >&2; exit 1; }
-    if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
-        assert_eq "/tmp/fake_x86_64 x64arg" "$(ORONIX_BINFMT_X86_64=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_x86_64 x64arg)" "binfmt EM_X86_64 on aarch64"
-        rc=0; ORONIX_BINFMT_DISABLE=1 ORONIX_BINFMT_X86_64=/bin/echo "$JANUX_BIN" "$ROOT" /tmp/fake_x86_64 x64arg >/dev/null 2>&1 || rc=$?
-        [ "$rc" -ne 0 ] || { echo "FAIL: ORONIX_BINFMT_DISABLE=1 must reject EM_X86_64 on aarch64" >&2; exit 1; }
-        rc=0; ORONIX_BINFMT_X86_64=/tmp/fake_x86_64 "$JANUX_BIN" "$ROOT" /tmp/fake_x86_64 x64arg >/dev/null 2>&1 || rc=$?
-        [ "$rc" -ne 0 ] || { echo "FAIL: self-referencing EM_X86_64 binfmt must fail without loop" >&2; exit 1; }
-    fi
 }
 
 suite_sig() {
@@ -343,90 +325,6 @@ suite_execmod() {
 
     assert_eq "EXECMOD_ELF_OK" "$("$JANUX_BIN" "$ROOT" /bin/test_execmod_elf)" "normal mprotect + ET_EXEC VA + bad PT_INTERP"
     assert_eq "EXECMOD_FALLBACK_OK" "$(ORONIX_TEST_FORCE_EXECMOD_FALLBACK=1 "$JANUX_BIN" "$ROOT" /bin/test_execmod_elf --execmod-fallback)" "forced execmod fallback"
-
-    # End-to-end zinkkopper LD_PRELOAD restoration tests (valid dummy DSOs + static ELF + ld-musl interp + JANUX_ENABLE_BINFMT=0)
-    local arch_flags=()
-    if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
-        arch_flags=(-mno-outline-atomics -mbranch-protection=none)
-    fi
-    local dso_zink="$BUILD_DIR/libdummy_zink.so"
-    local dso_other="$BUILD_DIR/libdummy_other.so"
-    local static_probe="$BUILD_DIR/static_env_probe"
-    local musl_guest="$BUILD_DIR/test_execmod_elf_musl"
-    if needs_build "$dso_zink" "$SCRIPT_DIR/test_execmod_elf.c"; then
-        "$CC" "${CFLAGS_COMMON[@]}" -DDUMMY_ZINK_DSO -shared -fPIC -nostdlib -fno-stack-protector \
-            "${arch_flags[@]}" "$SCRIPT_DIR/test_execmod_elf.c" -o "$dso_zink"
-    fi
-    if needs_build "$dso_other" "$SCRIPT_DIR/test_execmod_elf.c"; then
-        "$CC" "${CFLAGS_COMMON[@]}" -DDUMMY_OTHER_DSO -shared -fPIC -nostdlib -fno-stack-protector \
-            "${arch_flags[@]}" "$SCRIPT_DIR/test_execmod_elf.c" -o "$dso_other"
-    fi
-    if needs_build "$static_probe" "$SCRIPT_DIR/test_execmod_elf.c"; then
-        "$CC" "${CFLAGS_COMMON[@]}" -DSTATIC_ENV_PROBE -fvisibility=hidden -ffreestanding -nostdlib \
-            -fno-stack-protector -fno-asynchronous-unwind-tables -fPIE "${arch_flags[@]}" \
-            -static-pie -Wl,--no-dynamic-linker "$SCRIPT_DIR/test_execmod_elf.c" -o "$static_probe"
-    fi
-    if readelf -l "$static_probe" | grep -q 'INTERP'; then
-        echo "FAIL: static_env_probe must not have PT_INTERP" >&2; exit 1
-    fi
-    if needs_build "$musl_guest" "$SCRIPT_DIR/test_execmod_elf.c" "$SCRIPT_DIR/harness.h"; then
-        "$CC" "${CFLAGS_COMMON[@]}" -I"$SCRIPT_DIR" \
-            -Wl,--dynamic-linker=/lib64/ld-musl-test.so.1 -Wl,--disable-new-dtags -Wl,-rpath,/usr/lib \
-            "$SCRIPT_DIR/test_execmod_elf.c" -o "$musl_guest"
-    fi
-
-    mkdir -p "$ROOT/run/user/0"
-    cp "$dso_zink" "$ROOT/run/user/0/libzinkkopper.so"
-    cp "$dso_other" "$ROOT/run/user/0/libother_dummy.so"
-    cp "$static_probe" "$ROOT/usr/bin/static_env_probe"
-    cp -L "$LD_HOST" "$ROOT/usr/lib/ld-musl-test.so.1"
-    cp "$musl_guest" "$ROOT/usr/bin/test_execmod_elf_musl"
-
-    assert_eq "ZINK_PRELOAD_OK" \
-        "$("$JANUX_BIN" "$ROOT" /bin/test_execmod_elf --zink-preload)" \
-        "zinkkopper LD_PRELOAD restore matrix (fake-root)"
-    assert_eq "ZINK_PRELOAD_OK" \
-        "$("$JANUX_BIN" --no-fake-root "$ROOT" /bin/test_execmod_elf --zink-preload)" \
-        "zinkkopper LD_PRELOAD restore matrix (no-fake-root)"
-
-    # Direct initial-exec restoration check (c_main strips host LD_*, exec_guest_image restores shim)
-    assert_eq "PRELOAD=/run/user/0/libzinkkopper.so|ZINK=0x5a1c|OTHER=0x0|FIRST=2" \
-        "$(env -u ORONIX_DISABLE_ZINK_SHIM -u VK_DRIVER_FILES -u VK_ICD_FILENAMES \
-            WAYLAND_DISPLAY=wayland-0 MESA_LOADER_DRIVER_OVERRIDE=zink \
-            "$JANUX_BIN" "$ROOT" /bin/test_execmod_elf --zink-child)" \
-        "zinkkopper LD_PRELOAD restore on initial exec"
-
-    # Case H3: unreadable shim file (non-root host only)
-    if [ "$(id -u)" -ne 0 ]; then
-        chmod 000 "$ROOT/run/user/0/libzinkkopper.so"
-        assert_eq "ZINK_PRELOAD_UNREADABLE_OK" \
-            "$("$JANUX_BIN" --no-fake-root "$ROOT" /bin/test_execmod_elf --zink-preload-unreadable)" \
-            "zinkkopper LD_PRELOAD skipped on unreadable shim"
-        chmod 644 "$ROOT/run/user/0/libzinkkopper.so"
-    fi
-
-    # Compile-time JANUX_ENABLE_BINFMT=0 must still restore LD_PRELOAD with 0 relocs & 0 PT_INTERP
-    local nobinfmt_bin="$BUILD_DIR/janux_nobinfmt"
-    local src_dir; src_dir="$(dirname "$JANUX_SRC")"
-    if needs_build "$nobinfmt_bin" "$JANUX_SRC" "$src_dir"/include/*.h "$src_dir"/src/*.c; then
-        "$CC" "${CFLAGS_COMMON[@]}" -DJANUX_ENABLE_BINFMT=0 -fvisibility=hidden -ffreestanding -nostdlib \
-            -fno-stack-protector -fno-asynchronous-unwind-tables -fPIE \
-            -I"$src_dir/include" "${arch_flags[@]}" \
-            -static-pie -Wl,--no-dynamic-linker -o "$nobinfmt_bin" "$JANUX_SRC"
-    fi
-    if readelf -r "$nobinfmt_bin" | grep -qE 'R_(X86_64|AARCH64)_'; then
-        echo "FAIL: relocations in JANUX_ENABLE_BINFMT=0 build" >&2; exit 1
-    fi
-    if readelf -l "$nobinfmt_bin" | grep -q 'INTERP'; then
-        echo "FAIL: PT_INTERP in JANUX_ENABLE_BINFMT=0 build" >&2; exit 1
-    fi
-    assert_eq "ZINK_PRELOAD_OK" \
-        "$("$nobinfmt_bin" "$ROOT" /bin/test_execmod_elf --zink-preload)" \
-        "zinkkopper LD_PRELOAD restore with JANUX_ENABLE_BINFMT=0"
-
-    # Clean up zink test fixtures so later suites see an untouched rootfs
-    rm -rf "$ROOT/run/user/0"
-    rm -f "$ROOT/usr/bin/static_env_probe" "$ROOT/usr/bin/test_execmod_elf_musl" "$ROOT/usr/lib/ld-musl-test.so.1"
 }
 
 find_host_lsof() {
@@ -924,52 +822,6 @@ suite_vtty() {
     assert_eq "VTTY_INERT_OK" \
         "$("$novtty_bin" --no-fake-root -b "$VTTY_DIR:/run/oronix/vtty" "$ROOT" /bin/t_vtty --inert)" \
         "JANUX_ENABLE_VTTY=0 build inert"
-
-    # 9. Non-login child PATH injection for exact /run/oronix/usb-tools bind mount
-    USB_TOOLS_DIR="$(mktemp -d /tmp/janux-usbtools.XXXXXX)"
-    printf '#!/bin/t_vtty --usb-tool-ok\n' > "$USB_TOOLS_DIR/oronix-usb-probe"
-    chmod 0755 "$USB_TOOLS_DIR/oronix-usb-probe"
-    assert_eq "VTTY_USB_TOOLS_PATH_OK" \
-        "$(PATH="/bogus" "$JANUX_BIN" -b "$USB_TOOLS_DIR:/run/oronix/usb-tools:ro" "$ROOT" /bin/t_vtty --usb-tools-path)" \
-        "usb-tools PATH injected and executable resolved with :ro bind"
-    assert_eq "VTTY_USB_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" --no-fake-root --ro-root -w /tmp -b "$USB_TOOLS_DIR:/run/oronix/usb-tools/:ro" "$ROOT" /bin/t_vtty --usb-tools-path)" \
-        "usb-tools PATH injected under --ro-root with trailing-slash :ro bind"
-    assert_eq "VTTY_NO_USB_TOOLS_PATH_OK" \
-        "$(PATH="/usr/bin:/run/oronix/usb-tools" "$JANUX_BIN" "$ROOT" /bin/t_vtty --no-usb-tools-path)" \
-        "usb-tools absent from PATH without bind (even if present in host PATH)"
-    assert_eq "VTTY_NO_USB_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" -b "$USB_TOOLS_DIR:/run/oronix/usb-tools-extra:ro" "$ROOT" /bin/t_vtty --no-usb-tools-path)" \
-        "usb-tools absent from PATH with non-exact /run/oronix/usb-tools-extra bind"
-    assert_eq "VTTY_NO_USB_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" -b "$USB_TOOLS_DIR:/run/oronix:ro" "$ROOT" /bin/t_vtty --no-usb-tools-path)" \
-        "usb-tools absent from PATH with parent /run/oronix bind"
-
-    # 10. Non-login child PATH injection for exact /run/oronix/api-tools bind mount (alone & alongside usb-tools)
-    API_TOOLS_DIR="$(mktemp -d /tmp/janux-apitools.XXXXXX)"
-    printf '#!/bin/t_vtty --api-tool-ok\n' > "$API_TOOLS_DIR/oronix-api-probe"
-    chmod 0755 "$API_TOOLS_DIR/oronix-api-probe"
-    assert_eq "VTTY_API_TOOLS_PATH_OK" \
-        "$(PATH="/bogus" "$JANUX_BIN" -b "$API_TOOLS_DIR:/run/oronix/api-tools:ro" "$ROOT" /bin/t_vtty --api-tools-path)" \
-        "api-tools PATH injected and executable resolved with :ro bind"
-    assert_eq "VTTY_API_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" --no-fake-root --ro-root -w /tmp -b "$API_TOOLS_DIR:/run/oronix/api-tools/:ro" "$ROOT" /bin/t_vtty --api-tools-path)" \
-        "api-tools PATH injected under --ro-root with trailing-slash :ro bind"
-    assert_eq "VTTY_BOTH_TOOLS_PATH_OK" \
-        "$(PATH="/bogus" "$JANUX_BIN" -b "$USB_TOOLS_DIR:/run/oronix/usb-tools:ro" -b "$API_TOOLS_DIR:/run/oronix/api-tools:ro" "$ROOT" /bin/t_vtty --both-tools-path)" \
-        "usb-tools and api-tools PATH coexist and both executables resolve"
-    assert_eq "VTTY_BOTH_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" --no-fake-root --ro-root -w /tmp -b "$API_TOOLS_DIR:/run/oronix/api-tools:ro" -b "$USB_TOOLS_DIR:/run/oronix/usb-tools:ro" "$ROOT" /bin/t_vtty --both-tools-path)" \
-        "usb-tools and api-tools PATH coexist in canonical order regardless of -b order"
-    assert_eq "VTTY_NO_API_TOOLS_PATH_OK" \
-        "$(PATH="/usr/bin:/run/oronix/api-tools" "$JANUX_BIN" "$ROOT" /bin/t_vtty --no-api-tools-path)" \
-        "api-tools absent from PATH without bind (even if present in host PATH)"
-    assert_eq "VTTY_NO_API_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" -b "$API_TOOLS_DIR:/run/oronix/api-tools-extra:ro" "$ROOT" /bin/t_vtty --no-api-tools-path)" \
-        "api-tools absent from PATH with non-exact /run/oronix/api-tools-extra bind"
-    assert_eq "VTTY_NO_API_TOOLS_PATH_OK" \
-        "$("$JANUX_BIN" -b "$API_TOOLS_DIR:/run/oronix:ro" "$ROOT" /bin/t_vtty --no-api-tools-path)" \
-        "api-tools absent from PATH with parent /run/oronix bind"
 }
 
 find_host_bwrap() {

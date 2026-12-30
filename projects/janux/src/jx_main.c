@@ -31,6 +31,29 @@ static int is_valid_ro_writable(const char *s) {
     return 1;
 }
 
+static int append_guest_path(char *path_env, size_t capacity, const char *dir) {
+    if (!is_valid_ro_writable(dir)) return 0;
+    size_t seg_len = 0;
+    while (dir[seg_len]) {
+        unsigned char c = dir[seg_len++];
+        if (c == ':' || c < 0x20 || c == 0x7f) return 0;
+    }
+    while (seg_len > 1 && dir[seg_len - 1] == '/') seg_len--;
+
+    size_t path_len = sizeof("PATH=") - 1;
+    while (path_env[path_len]) {
+        size_t start = path_len;
+        while (path_env[path_len] && path_env[path_len] != ':') path_len++;
+        if (path_len - start == seg_len && c_memeq(path_env + start, dir, seg_len)) return 1;
+        if (path_env[path_len] == ':') path_len++;
+    }
+    if (path_len + 1 + seg_len >= capacity) return 0;
+    path_env[path_len++] = ':';
+    memcpy(path_env + path_len, dir, seg_len);
+    path_env[path_len + seg_len] = '\0';
+    return 1;
+}
+
 static void record_host_segs(unsigned long at_phdr, unsigned long at_phnum, unsigned long at_phent) {
     g_nhost_segs = 0;
     if (at_phdr && at_phnum > 0 && at_phnum <= 64 && at_phent == sizeof(Elf64_Phdr)) {
@@ -158,6 +181,7 @@ void c_main(unsigned long *init_sp) {
     int ro_root = 0;
     const char *ro_writables[MAX_RO_WRITABLES];
     int n_ro_writables = 0;
+    char path_env[PATH_MAX_LEN] = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
     int argi = 1;
     while (argi < argc && argv[argi][0] == '-') {
         if (c_strcmp(argv[argi], "--no-fake-root") == 0) {
@@ -175,6 +199,12 @@ void c_main(unsigned long *init_sp) {
                 die("too many -w writable paths (max 128)", 0);
             }
             ro_writables[n_ro_writables++] = argv[argi + 1];
+            argi += 2;
+        } else if (c_strcmp(argv[argi], "--append-path") == 0) {
+            if (argi + 1 >= argc || !append_guest_path(path_env, sizeof(path_env), argv[argi + 1])) {
+                write_str(2, "janux: invalid --append-path guest directory or PATH too long\n");
+                sc1(__NR_exit_group, 2);
+            }
             argi += 2;
         } else if (c_strcmp(argv[argi], "--user") == 0 && argi + 1 < argc) {
             guest_user = argv[argi + 1];
@@ -200,7 +230,7 @@ void c_main(unsigned long *init_sp) {
     }
 #endif
     if (argc - argi < 2) {
-        write_str(2, "usage: janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]\n");
+        write_str(2, "usage: janux [--no-fake-root] [--user <name>] [--ro-root] [-w <guest_path>]... [--append-path <guest_dir>]... [-b host[:guest[:ro|:rw]]]... <rootfs_dir> <guest_cmd> [args...]\n");
         sc1(__NR_exit_group, 2);
     }
 
@@ -274,24 +304,6 @@ void c_main(unsigned long *init_sp) {
     if (env_map < 0 && env_map > -4096) die("mmap guest env failed", env_map);
     char **guest_env = (char **)env_map;
     int ge = 0;
-    char path_env[128];
-    static const char path_base[] =
-        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-    size_t path_len = sizeof(path_base) - 1;
-    memcpy(path_env, path_base, path_len);
-    int usb_tools_bi = find_bind_by_guest("/run/oronix/usb-tools");
-    if (usb_tools_bi >= 0 && c_strcmp(g_binds[usb_tools_bi].guest, "/run/oronix/usb-tools") == 0) {
-        static const char suf_usb[] = ":/run/oronix/usb-tools";
-        memcpy(path_env + path_len, suf_usb, sizeof(suf_usb) - 1);
-        path_len += sizeof(suf_usb) - 1;
-    }
-    int api_tools_bi = find_bind_by_guest("/run/oronix/api-tools");
-    if (api_tools_bi >= 0 && c_strcmp(g_binds[api_tools_bi].guest, "/run/oronix/api-tools") == 0) {
-        static const char suf_api[] = ":/run/oronix/api-tools";
-        memcpy(path_env + path_len, suf_api, sizeof(suf_api) - 1);
-        path_len += sizeof(suf_api) - 1;
-    }
-    path_env[path_len] = '\0';
     char home_env[64];
     char tmp_env[]  = "TMPDIR=/tmp";
     char term_env[] = "TERM=xterm-256color";
