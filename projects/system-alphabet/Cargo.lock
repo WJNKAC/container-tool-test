@@ -1392,6 +1392,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "systema-bootlog"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+]
+
+[[package]]
 name = "systema-deb"
 version = "0.1.0"
 

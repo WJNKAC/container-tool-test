@@ -51,7 +51,7 @@ Two independent planes, deliberately separated:
 
 ## Components
 
-### Binaries (17)
+### Binaries (18)
 
 | Binary | System | Role |
 |--------|--------|------|
@@ -72,6 +72,7 @@ Two independent planes, deliberately separated:
 | `systema-sysw.systemd` | **System Wrapper** | serves `org.freedesktop.systemd1` on the system bus, backed by System A over the control socket |
 | `systema-stagingctl` | CLI | `list` / `commit` staging areas |
 | `systema-unitstatectl` | CLI | `list` unit states as YAML |
+| `systema-bootlog` | CLI | foreground boot-log viewer for the notify channel: prints `MANAGER_READY` / worker / unit events until `--wait-unit` (default `default.target`) starts, then exits |
 
 ### Libraries (6)
 
@@ -95,8 +96,8 @@ Letters without a crate: **B** (unused), **P** — *removed*: System Init manage
 5. Supervise until exit.
 
 System F is deliberately **not** in the supervised set — System A spawns it on demand
-through its reload task. `systema-stagingctl` and `systema-unitstatectl` are
-operational CLIs, not daemons.
+through its reload task. `systema-stagingctl`, `systema-unitstatectl` and
+`systema-bootlog` are operational CLIs, not daemons.
 
 All binaries run single-threaded async: `#[tokio::main(flavor = "current_thread")]`.
 
@@ -109,7 +110,7 @@ Every daemon writes `<log-dir>/<name>.log` (default `/var/log/systema`) and mirr
 |------|--------|-----------|----------|
 | `/run/systema/allocator.sock` | System A | workers, Finder | length-delimited protobuf `Envelope` |
 | `{runstatedir}/systema/control.socket` | System A | SysW bridge, SysAInit, both CLIs | length-delimited protobuf `Envelope` |
-| `{runstatedir}/systema/notify/*.sock` | — (directory of listeners) | System A broadcasts | sd_notify-style `key=value` datagrams; SysAInit binds `init.sock` |
+| `{runstatedir}/systema/notify/*.sock` | — (directory of listeners) | System A broadcasts | sd_notify-style `key=value` datagrams; SysAInit binds `init.sock`, `systema-bootlog` binds `bootlog.sock` |
 | `/run/systema/fdpass.sock` | System A | System S, System K | raw `SCM_RIGHTS` fd passing, no framing |
 | `/run/systema/sysf.sock` | `systema-sysf daemon-reload` | (System A spawns System F directly instead) | one-byte trigger + one-byte ack |
 
@@ -202,6 +203,8 @@ for `Type=dbus`).
 
 ## Building
 
+完整编译、arm64 交叉编译与 Debian 打包步骤见 [BUILD.md](BUILD.md)。
+
 ```bash
 # System dependencies
 sudo apt-get install protobuf-compiler gettext
@@ -240,6 +243,9 @@ systemctl --system status sshd.service
 # Operational CLIs
 ./target/debug/systema-stagingctl list
 ./target/debug/systema-unitstatectl list
+./target/debug/systema-bootlog --wait-unit default.target --idle-exit 3 --timeout 60
+# (binds <notify_dir>/bootlog.sock; run it before systema-sysi so the first
+#  MANAGER_READY/WORKER_READY events are not missed)
 ```
 
 ## Message localization

@@ -3,8 +3,9 @@
 //! A special channel, distinct from the allocator socket: it carries
 //! human-visible boot progress events — units starting / started
 //! (success/failure) / stopping / stopped, worker startup completion, and
-//! the allocator's own readiness.  SysAInit displays these as the bootlog,
-//! and the future boot-animation program consumes the same stream.
+//! the allocator's own readiness.  SysAInit collects these as the bootlog,
+//! `systema-bootlog` renders them on the console, and a future boot-animation
+//! program can consume the same stream.
 //!
 //! There is **no subscription model**: every listener socket found in the
 //! notify directory receives every message.  A listener joins simply by

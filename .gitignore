@@ -6,4 +6,5 @@ build/*
 projects/panvk/src/panvk-kbase-android
 projects/拦截
 projects/包装实现
+projects/systemd
 

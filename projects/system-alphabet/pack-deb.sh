@@ -20,7 +20,8 @@ missing=0
 for b in systema-sysa systema-sysi systema-sysf systema-sysf.systemd \
 	systema-syss systema-syst systema-sysk systema-sysc systema-sysd \
 	systema-sysn systema-syse systema-sysm.linux systema-sysm.unix \
-	systema-sysr systema-sysw.systemd systema-stagingctl systema-unitstatectl; do
+	systema-sysr systema-sysw.systemd systema-stagingctl systema-unitstatectl \
+	systema-bootlog; do
 	[ -x "target/release/$b" ] || { echo "  missing: target/release/$b" >&2; missing=1; }
 done
 [ "$missing" -eq 0 ] || exit 1

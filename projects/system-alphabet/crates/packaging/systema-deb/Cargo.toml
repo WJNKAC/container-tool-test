@@ -41,7 +41,7 @@ Components installed under /usr/libexec/systema/:
   systema-sysm/sysr/sysw  mount, respawn and wrapper workers
 
 User tools installed to /usr/bin/:
-  systema-stagingctl, systema-unitstatectl
+  systema-stagingctl, systema-unitstatectl, systema-bootlog
 """
 depends = "$auto"
 assets = [
@@ -49,6 +49,7 @@ assets = [
     ["../../../target/release/systema-sysi", "usr/libexec/systema/", "755"],
     ["../../../target/release/systema-sysf", "usr/libexec/systema/", "755"],
     ["../../../target/release/systema-sysf.systemd", "usr/libexec/systema/", "755"],
+    ["../../../target/release/systema-sysf.systemd", "etc/systema/finder/", "755"],
     ["../../../target/release/systema-syss", "usr/libexec/systema/", "755"],
     ["../../../target/release/systema-syst", "usr/libexec/systema/", "755"],
     ["../../../target/release/systema-sysk", "usr/libexec/systema/", "755"],
@@ -62,6 +63,7 @@ assets = [
     ["../../../target/release/systema-sysw.systemd", "usr/libexec/systema/", "755"],
     ["../../../target/release/systema-stagingctl", "usr/bin/", "755"],
     ["../../../target/release/systema-unitstatectl", "usr/bin/", "755"],
+    ["../../../target/release/systema-bootlog", "usr/bin/", "755"],
     ["../../../README.md", "usr/share/doc/systema/README.md", "644"],
 ]
 
@@ -74,6 +76,7 @@ assets = [
     ["target/release/systema-sysi", "usr/libexec/systema/", "755"],
     ["target/release/systema-sysf", "usr/libexec/systema/", "755"],
     ["target/release/systema-sysf.systemd", "usr/libexec/systema/", "755"],
+    ["target/release/systema-sysf.systemd", "etc/systema/finder/", "755"],
     ["target/release/systema-syss", "usr/libexec/systema/", "755"],
     ["target/release/systema-syst", "usr/libexec/systema/", "755"],
     ["target/release/systema-sysk", "usr/libexec/systema/", "755"],
@@ -87,5 +90,6 @@ assets = [
     ["target/release/systema-sysw.systemd", "usr/libexec/systema/", "755"],
     ["target/release/systema-stagingctl", "usr/bin/", "755"],
     ["target/release/systema-unitstatectl", "usr/bin/", "755"],
+    ["target/release/systema-bootlog", "usr/bin/", "755"],
     ["../../../README.md", "usr/share/doc/systema/README.md", "644"],
 ]

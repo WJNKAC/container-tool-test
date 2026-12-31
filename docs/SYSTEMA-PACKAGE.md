@@ -6,11 +6,11 @@
 
 ## 产物布局
 
-- 15 个后端二进制（`systema-sysa`、`systema-sysi`、`systema-sysf(.systemd)`、
+- 15 个后端二进制（`systema-sysa`、`systema-sysi`、`systema-sysf(.systemd)`、`systema-sysf.systemd` 额外装到 `/etc/systema/finder/`、
   `systema-syss/syst/sysk/sysc/sysd/sysn/syse`、`systema-sysm.linux/.unix`、
   `systema-sysr`、`systema-sysw.systemd`）
   → `/usr/libexec/systema/`（与 `SYSTEMA_BIN_PATH` 默认值一致）
-- 2 个用户工具（`systema-stagingctl`、`systema-unitstatectl`）→ `/usr/bin/`
+- 3 个用户工具（`systema-stagingctl`、`systema-unitstatectl`、`systema-bootlog`）→ `/usr/bin/`
 - `README.md` → `/usr/share/doc/systema/README.md`
 
 ## 本机打包（host 架构）
@@ -24,7 +24,7 @@ cd projects/system-alphabet
 `pack-deb.sh` 做三件事：
 1. workspace release 构建（该工程需要 nightly cargo 的 `different-binary-name`
    特性，脚本会自动检测并在需要时改用 `cargo +nightly`）；
-2. 校验 17 个资产二进制都存在于 `target/release/`；
+2. 校验 18 个资产二进制都存在于 `target/release/`；
 3. `cargo deb -p systema-deb --no-build` 出包。
 
 ## 交叉打包 arm64（aarch64-unknown-linux-gnu）
